@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Hades' Due</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0807;font-family:Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none;color:#f0c08a}
+canvas{display:block}
+button{font:bold 14px Georgia,serif;color:#f0a35e;background:#17120fee;border:2px solid #c96a32;border-radius:10px;padding:8px 12px}
+button:disabled{opacity:.4}
+#hud{position:fixed;top:6px;left:8px;right:8px;display:flex;justify-content:center;gap:14px;font-size:14px;pointer-events:none;text-shadow:0 0 4px #000,0 0 4px #000}
+#hud b{color:#ffd27a}
+#nav{position:fixed;left:8px;bottom:8px;display:flex;gap:6px}
+#act{position:fixed;right:8px;bottom:8px;display:flex;gap:8px;align-items:flex-end}
+#spin{width:104px;height:74px;border-radius:40px;font-size:22px}
+#msg{position:fixed;top:30px;left:0;right:0;text-align:center;font-weight:bold;font-size:16px;pointer-events:none;text-shadow:0 0 5px #000,0 0 5px #000}
+#win{position:fixed;top:52px;left:0;right:0;text-align:center;font-weight:900;font-size:34px;color:#ffd23d;pointer-events:none;text-shadow:0 0 8px #000,0 3px 0 #7a2a0a}
+.panel{position:fixed;inset:0;background:#0b0807ee;display:none;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:12px;text-align:center;overflow:auto;touch-action:pan-y}
+#card{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;width:min(340px,80vw);background:#17120ff2;border:2px solid #c96a32;border-radius:12px;padding:10px;text-align:center;display:none;font-size:14px}
+#list{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:640px}
+#list button{width:190px;font-weight:normal;font-size:12px}
+#fx{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 0,#000 75%);opacity:0}
+#black{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-size:30px;color:#d4231c;text-align:center}
+#rot{position:fixed;inset:0;background:#0b0807;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;font-size:20px}
+@media (orientation:portrait){#rot{display:flex}#rot.off{display:none}}
+</style></head><body>
+<div id="hud"></div><div id="msg"></div><div id="win"></div>
+<div id="nav"><button data-v="window">Hades</button><button data-v="machine">Machine</button><button data-v="shop">Pillars</button><button id="inv">Relics</button></div>
+<div id="card"></div>
+<div id="act"><button id="pay">Pay Hades</button><button id="spin">SPIN</button></div>
+<div id="fx"></div>
+<div class="panel" id="panel"></div>
+<div id="black"></div>
+<div class="panel" id="title" style="display:flex">
+<h1 style="margin:0;color:#c96a32;letter-spacing:3px">HADES' DUE</h1>
+<div style="max-width:520px;font-size:14px">You died owing money. Spin, then pay Hades at his window before the third round ends. Pay early for more teeth. Spend teeth at the pillars. Clear 15 debts and he lets you into Elysium.</div>
+<div><button id="cont">Continue</button> <button id="new">New run</button></div><div id="best" style="font-size:13px"></div></div>
+<div id="rot">Turn your phone sideways<button id="anyway">Play upright anyway</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="logic.js"></script>
+<script src="game.js"></script>
+</body></html>
