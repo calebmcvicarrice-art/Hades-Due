@@ -25,15 +25,24 @@ Phone game, played horizontally. Roguelike slot machine in the style of CloverPi
 - All 58 relics are defined in logic.js.
 
 ## Current build
-index.html, logic.js (rules, runs in Node), game.js (Three.js r128 from cdnjs, UI, sound).
+index.html, logic.js (rules, runs in Node), game.js (Three.js r128 from cdnjs, UI, sound). The new look is on branch `claude/retro-look`; `main` has the original.
+
+## Look decisions from the user
+- Should look like a real game, similar in style to CloverPit (original art): low-res PS1-style render with dithering, dark grimy cell.
+- Greek torches, no hanging lamp.
+- Each reel symbol is coloured for its god (Hermes boots yellow, etc.).
+- The first machine (flat box with a tile grid) "looked like a bad Unity asset". The rebuild with curved drums and a thick bronze casing was well received.
+- Hades: menacing and scary, green flames behind him, deep breathing and fire crackle when the player is near him.
+
+Done: retro render, cell, machine, symbols, Hades and clawed hand, breathing and crackle (all synthesised).
 
 Choices made by Claude, not yet confirmed: start with 4 teeth, relic prices 2 to 4, slot prices rising, any one pattern wins double or nothing.
 
 Known gaps:
-- The user says the visuals look bad. Proposed fix order (not yet approved): darker lighting, stone walls with pottery panels, better machine and icons, better Hades face and hand.
+- Pillars, tip jar and UI buttons still have the old simple look.
 - Late game balance untested; debt 1 is easy.
 - Relics not individually tested. Pillar decorations are simpler than described above.
-- Not tested on a real phone.
+- Not tested on a real phone (screenshots are from headless Chromium).
 
 ## How the user likes to work
 Short, casual, phone-friendly replies; swearing is welcome. Refine ideas before building big changes. Check in about every 2 minutes during long builds.
