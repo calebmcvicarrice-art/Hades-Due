@@ -231,28 +231,33 @@ const hl=new THREE.PointLight(0x8dffb0,.75,1.9);hl.position.set(.1,1.45,.95);win
 const back=new THREE.PointLight(0x22ff66,.6,2.6);back.position.set(-.35,1.9,.3);win.add(back);
 // arm and clawed hand, parked behind the bars
 const ARM_A=.55,arm=group(-1,1.35,-1.1,win);arm.rotation.y=ARM_A;
-const soft=mat({color:0x5f6e66,flatShading:false,shininess:22,specular:0x335544});
+const soft=mat({color:0x66746a,shininess:14,specular:0x2a4434});
+// one bone: thick at the joints, skinny in between, faceted
+const bone_=(p,len,ra,rb)=>{const g=new THREE.Group();p.add(g);const mid=Math.min(ra,rb)*.62;
+ M(cyl(mid,ra*.82,len*.5,6),soft,0,len*.25,0,g);M(cyl(rb*.82,mid,len*.5,6),soft,0,len*.75,0,g);return g};
+const knob=(r,x,y,z,p)=>M(new THREE.DodecahedronGeometry(r),soft,x,y,z,p);
 const orb=(r,m,x,y,z,p,sx,sy,sz)=>{const o=M(new THREE.SphereGeometry(r,16,12),m,x,y,z,p);o.scale.set(sx||1,sy||1,sz||1);return o};
-M(cyl(.085,.17,1.9,18),soft,0,0,-.85,arm).rotation.x=Math.PI/2;
+M(cyl(.07,.16,1.9,7),soft,0,0,-.85,arm).rotation.x=Math.PI/2;
 M(cyl(.128,.14,.28,18),iron,0,0,-.3,arm).rotation.x=Math.PI/2;
-const hand=group(0,0,.15,arm);orb(.15,soft,0,0,-.01,hand,1,.42,.95);orb(.085,soft,0,0,-.11,hand,1.1,.8,1.2);
-const joint=(p,x,y,z,w,l)=>{const g=group(x,y,z,p);M(cyl(w*.46,w*.58,l,12),soft,0,0,l/2,g).rotation.x=Math.PI/2;orb(w*.6,soft,0,0,0,g);return g};
-const digit=(x,z,l,yaw)=>{const a=joint(hand,x,0,z,.062,l),b=joint(a,0,0,l,.053,l*.85),c=joint(b,0,0,l*.85,.043,l*.6);orb(.02,soft,0,0,l*.6,c);M(cone(.018,.09,10),iron,0,0,l*.6+.045,c).rotation.x=Math.PI/2;a.rotation.y=yaw;return[a,b,c]};
+const hand=group(0,0,.15,arm);M(cyl(.125,.07,.24,6),soft,0,0,-.02,hand).rotation.x=Math.PI/2;hand.children[0].scale.set(1,1,.34);
+[-.102,-.035,.035,.1].forEach(x=>{const t=M(cyl(.012,.009,.23,5),soft,x*.7,.03,-.01,hand);t.rotation.set(Math.PI/2,0,0);t.rotation.z=-x*1.5;knob(.033,x,.004,.1,hand)});
+const joint=(p,x,y,z,w,l)=>{const g=group(x,y,z,p);bone_(g,l,w*.46,w*.4).rotation.x=Math.PI/2;knob(w*.52,0,0,0,g);return g};
+const digit=(x,z,l,yaw)=>{const a=joint(hand,x,0,z,.062,l),b=joint(a,0,0,l,.053,l*.85),c=joint(b,0,0,l*.85,.043,l*.6);M(cone(.016,.13,5),iron,0,0,l*.6+.06,c).rotation.x=Math.PI/2;a.rotation.y=yaw;return[a,b,c]};
 const fingers=[digit(-.102,.1,.12,-.12),digit(-.035,.11,.14,-.04),digit(.035,.11,.135,.04),digit(.1,.1,.11,.14),digit(.12,-.04,.11,.8)];
 const curl=k=>fingers.forEach(f=>f.forEach((g,n)=>g.rotation.x=k*(n?.8:.6)));
 arm.visible=false;
 W.add(C);const grip=group(0,0,0,C);grip.visible=false;
 const V=a=>new THREE.Vector3(...a),UP=V([0,1,0]);
-function limb(pts,r0,r1,m,claw){const c=new THREE.CatmullRomCurve3(pts.map(V)).getPoints(12);
- for(let k=0;k<12;k++){const a=c[k],d=c[k+1].clone().sub(a),ra=r0+(r1-r0)*k/12,rb=r0+(r1-r0)*(k+1)/12,o=M(cyl(rb,ra,d.length(),12),m,0,0,0,grip);o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(UP,d.normalize());orb(ra,m,a.x,a.y,a.z,grip)}
- const tip=c[12];orb(r1,m,tip.x,tip.y,tip.z,grip);
- if(claw){const d=tip.clone().sub(c[11]).normalize(),o=M(cone(r1*.8,.08,10),iron,0,0,0,grip);o.position.copy(tip).addScaledVector(d,.04);o.quaternion.setFromUnitVectors(UP,d)}}
+function limb(pts,r0,r1,claw){const c=pts.map(V),n=c.length-1;
+ for(let k=0;k<n;k++){const d=c[k+1].clone().sub(c[k]),ra=r0+(r1-r0)*k/n,rb=r0+(r1-r0)*(k+1)/n,o=bone_(grip,d.length(),ra,rb);o.position.copy(c[k]);o.quaternion.setFromUnitVectors(UP,d.normalize());knob(ra,c[k].x,c[k].y,c[k].z,grip)}
+ knob(r1*.95,c[n].x,c[n].y,c[n].z,grip);
+ if(claw){const d=c[n].clone().sub(c[n-1]).normalize(),o=M(cone(r1*.85,.11,5),iron,0,0,0,grip);o.position.copy(c[n]).addScaledVector(d,.055);o.quaternion.setFromUnitVectors(UP,d)}}
 // forearm from your left, palm across the throat, four fingers round one side, thumb round the other
-limb([[-1.3,-.34,-1.75],[-.55,-.34,-.95],[-.1,-.36,-.5]],.15,.075,soft);
-limb([[-.45,-.335,-.85],[-.3,-.345,-.71]],.12,.115,iron);
-orb(.12,soft,-.04,-.36,-.45,grip,1.25,.75,.7);
-[[0,.036],[1,.033],[2,.031],[3,.027]].forEach(([n,r])=>{const y=-.09-n*.058;limb([[-.08,-.34-n*.012,-.45],[-.27-n*.004,y-.07,-.46],[-.36+n*.008,y,-.36],[-.27+n*.012,y+.022,-.23]],r*1.2,r*.7,soft,true)});
-limb([[.04,-.35,-.45],[.23,-.29,-.46],[.34,-.16,-.37],[.27,-.085,-.24]],.058,.028,soft,true);
+limb([[-1.3,-.34,-1.75],[-.6,-.36,-1],[-.14,-.37,-.52]],.13,.05);
+M(cyl(.085,.092,.16,7),iron,-.45,-.36,-.85,grip).quaternion.setFromUnitVectors(UP,V([.66,-.01,.75]).normalize());
+M(new THREE.DodecahedronGeometry(.085),soft,-.05,-.37,-.45,grip).scale.set(1.3,.65,.6);
+[0,1,2,3].forEach(n=>{const y=-.085-n*.06,r=.025-n*.0015;limb([[-.07,-.33-n*.016,-.45],[-.25-n*.006,y-.065,-.46],[-.345+n*.008,y,-.37],[-.27+n*.012,y+.018,-.25]],r*1.15,r*.7,true)});
+limb([[.03,-.35,-.45],[.21,-.29,-.46],[.325,-.17,-.38],[.265,-.095,-.26]],.036,.022,true);
 grip.traverse(o=>{if(o.isMesh){o.frustumCulled=false}});
 const gripLight=new THREE.PointLight(0x8dffb0,.55,1.3);gripLight.position.set(.15,.15,-.15);grip.add(gripLight);
 
