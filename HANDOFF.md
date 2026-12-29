@@ -32,6 +32,7 @@ index.html, logic.js (rules, runs in Node), game.js (Three.js r128 from cdnjs, U
 - Greek torches, no hanging lamp.
 - Each reel symbol is coloured for its god (Hermes boots yellow, etc.).
 - The first machine (flat box with a tile grid) "looked like a bad Unity asset". The rebuild with curved drums and a thick bronze casing was well received.
+- Hades pays and chokes with his right arm, which comes out from the player's left.
 - Hades: menacing and scary, green flames behind him, deep breathing and fire crackle when the player is near him.
 
 Done: retro render, cell, machine, symbols, Hades and clawed hand, breathing and crackle (all synthesised).

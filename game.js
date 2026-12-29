@@ -230,8 +230,8 @@ M(cyl(.03,.03,1.7,8),barM,0,2.34,.36,win).rotation.z=Math.PI/2;
 const hl=new THREE.PointLight(0x8dffb0,.75,1.9);hl.position.set(.1,1.45,.95);win.add(hl);
 const back=new THREE.PointLight(0x22ff66,.6,2.6);back.position.set(-.35,1.9,.3);win.add(back);
 // arm and clawed hand, parked behind the bars
-const arm=group(.05,1.35,-1.1,win);
-M(cyl(.085,.14,1.1,7),flesh,0,0,-.45,arm).rotation.x=Math.PI/2;
+const ARM_A=.55,arm=group(-1,1.35,-1.1,win);arm.rotation.y=ARM_A;
+M(cyl(.085,.17,1.9,7),flesh,0,0,-.85,arm).rotation.x=Math.PI/2;
 M(cyl(.125,.135,.28,7),iron,0,0,-.3,arm).rotation.x=Math.PI/2;
 const hand=group(0,0,.15,arm);M(box(.27,.085,.24),flesh,0,0,0,hand);
 const joint=(p,x,y,z,w,l)=>{const g=group(x,y,z,p);M(box(w,w*.95,l),flesh,0,0,l/2,g);M(ball(w*.6),shade,0,0,0,g);return g};
@@ -354,12 +354,12 @@ async function deadline(){
  busy=true;go('window');hud();say('Payment is due.');await wait(1400);
  if(S.coins>=L.debtOf(S)){busy=false;hud();say('Payment is due. Hand it over.');return}
  await death()}
-async function armTo(z,ms){const from=arm.position.z,t0=performance.now();arm.visible=true;let k=0;while(k<1){await wait(16);k=Math.min(1,(performance.now()-t0)/ms);arm.position.z=from+(z-from)*k*k*(3-2*k)}}
+async function armTo(z,ms){const from=arm.position.z,fromX=arm.position.x,toX=fromX+(z-from)*Math.tan(ARM_A),t0=performance.now();arm.visible=true;let k=0;while(k<1){await wait(16);k=Math.min(1,(performance.now()-t0)/ms);const e=k*k*(3-2*k);arm.position.z=from+(z-from)*e;arm.position.x=fromX+(toX-fromX)*e}}
 async function death(){
  busy=true;go('window');hud();say('You came up short.');for(let i=0;i<5;i++){tap();await wait(220-i*30)}
  if(L.miss(S)==='phoenix'){say('Phoenix Ash burns. He lets you off. Once.');dressMachine();dressShop();save();busy=false;hud();return}
  store.set('hades-run',null);store.set('hades-best',Math.max(store.get('hades-best')||0,S.debt));
- hand.rotation.z=Math.PI/2;arm.position.set(.02,1.55,-1.1);look.pitch=-.12;curl(-.45);
+ hand.rotation.z=Math.PI/2;hand.scale.x=1;arm.position.set(-1.47,1.55,-1.1);look.pitch=-.12;curl(-.45);
  await armTo(1.2,220);clang();choke();curl(.7);
  const t0=performance.now();while(performance.now()-t0<2600){const k=(performance.now()-t0)/2600;$('fx').style.opacity=Math.min(1,k*1.3);R.domElement.style.transform=`translate(${(Math.random()-.5)*14*(1-k)}px,${(Math.random()-.5)*14*(1-k)}px)`;await wait(30)}
  const b=$('black');b.style.display='flex';b.innerHTML='';await wait(900);
@@ -367,7 +367,7 @@ async function death(){
  b.querySelector('button').onclick=()=>{start(null)}}
 async function payNow(){
  if(busy)return;audio();busy=true;$('card').style.display='none';go('window');hud();await wait(900);
- hand.rotation.z=0;curl(.1);arm.position.set(.05,1.4,-1.1);await armTo(.62,800);say('Drop it in.');
+ hand.rotation.z=0;hand.scale.x=-1;curl(.1);arm.position.set(-1.08,1.4,-1.1);await armTo(.62,800);say('Drop it in.');
  const drops=[];for(let i=0;i<8;i++){const c=M(cyl(.045,.045,.012),mat({color:0xffd23d,emissive:0x553300}),.05+(Math.random()-.5)*.16,2,.8+Math.random()*.1,win);drops.push(c);
   for(let f=0;f<7;f++){c.position.y=2-.5*(f/6)*(f/6);await wait(16)}coin(1+i*.08)}
  await wait(300);curl(-.9);drops.forEach(c=>win.remove(c));await armTo(-1.1,600);arm.visible=false;
