@@ -88,30 +88,52 @@ const lamp=new THREE.PointLight(0xffb060,1.1,5.5,1.4);lamp.position.set(0,2.75,.
 
 // ---------- slot machine ----------
 const mc=group(0,0,-1.2);
-const iron=mat({map:rustT,shininess:25}),dark=mat({map:rustT,color:0x55463a}),brass=mat({color:0xb08a35,shininess:60});
-M(box(2,.5,.8),dark,0,.25,0,mc);M(box(2.14,1.62,.66),iron,0,1.33,-.02,mc);M(box(2.3,.1,.9),brass,0,.55,.02,mc);M(box(2.3,.12,.86),dark,0,2.19,0,mc);
-// reel frame
-[[0,2.09,1.9,.1],[0,.62,1.9,.08],[-.93,1.34,.1,1.56],[.93,1.34,.1,1.56]].forEach(a=>M(box(a[2],a[3],.1),brass,a[0],a[1],.36,mc));
-// columns, capitals and rivets
-[-1.1,1.1].forEach(x=>{M(cyl(.085,.1,1.5,8),mat({color:0x9a8c70}),x,1.34,.3,mc);M(box(.26,.08,.26),brass,x,2.1,.3,mc);M(box(.26,.08,.26),brass,x,.64,.3,mc)});
-for(let i=0;i<9;i++)M(ball(.022),brass,-.96+i*.24,2.19,.44,mc);
-// pediment
-const tri=new THREE.Shape();tri.moveTo(-1.15,0);tri.lineTo(1.15,0);tri.lineTo(0,.46);
-M(new THREE.ExtrudeGeometry(tri,{depth:.3,bevelEnabled:false}),dark,0,2.25,-.2,mc);
-const signT=canvas(192,40,g=>{px(g,CLAY,0,0,192,40);px(g,INK,3,3,186,34);g.fillStyle='#e8a060';g.font='bold 24px Georgia';g.textAlign='center';g.fillText("HADES' DUE",96,29);grime(g,192,40,120)});
-M(plane(1.05,.22),basic({map:signT}),0,2.37,.12,mc);
-// marquee bulbs
-const bulbs=[];for(let i=0;i<=8;i++)bulbs.push([-.88+i*.22,2.09]);for(let i=1;i<6;i++)bulbs.push([.93,2.09-i*.245]);for(let i=8;i>=0;i--)bulbs.push([-.88+i*.22,.62]);for(let i=5;i>0;i--)bulbs.push([-.93,2.09-i*.245]);
-const lights=bulbs.map(([x,y])=>M(ball(.024),basic({color:0x553311}),x,y,.425,mc));
+// aged bronze with verdigris and dents
+const patT=canvas(96,96,(g,w,h)=>{px(g,'#7a5a2c',0,0,w,h);for(let i=0;i<500;i++)px(g,['#5c421f','#8e6c34','#6b4a22','#a8823e','#4a3418'][Math.random()*5|0],Math.random()*w,Math.random()*h,1+Math.random()*5,1+Math.random()*4);
+ for(let i=0;i<26;i++){const x=Math.random()*w,y=Math.random()*h;px(g,'rgba(60,120,95,.55)',x,y,2+Math.random()*7,2+Math.random()*4);px(g,'rgba(60,120,95,.3)',x+1,y,2,6+Math.random()*16)}
+ for(let i=0;i<40;i++){const x=Math.random()*w,y=Math.random()*h;px(g,'rgba(20,10,4,.6)',x,y,2+Math.random()*6,1);px(g,'rgba(255,220,150,.35)',x,y+1,2+Math.random()*6,1)}});
+patT.repeat.set(.9,.9);
+const bz=mat({map:patT,shininess:45,specular:0x886633}),bzD=mat({map:patT,color:0x6a5a48,shininess:30}),brass=mat({color:0xb08a35,shininess:50,specular:0x55401c});
+const rr=(p,x0,y0,x1,y1,r)=>{p.moveTo(x0+r,y0);p.lineTo(x1-r,y0);p.quadraticCurveTo(x1,y0,x1,y0+r);p.lineTo(x1,y1-r);p.quadraticCurveTo(x1,y1,x1-r,y1);p.lineTo(x0+r,y1);p.quadraticCurveTo(x0,y1,x0,y1-r);p.lineTo(x0,y0+r);p.quadraticCurveTo(x0,y0,x0+r,y0);return p};
+const slab=(shape,depth,bev,m,z,x,y)=>M(new THREE.ExtrudeGeometry(shape,{depth,bevelEnabled:true,bevelThickness:bev,bevelSize:bev,bevelSegments:1,curveSegments:8}),m,x||0,y||0,z,mc);
+// thick casing with an arched top and a deep hole for the drums
+const shell=new THREE.Shape();shell.moveTo(-1.1,.55);shell.lineTo(1.1,.55);shell.quadraticCurveTo(1.22,1.3,1.1,2.12);shell.quadraticCurveTo(1.15,2.3,.86,2.32);shell.quadraticCurveTo(.55,2.74,0,2.76);shell.quadraticCurveTo(-.55,2.74,-.86,2.32);shell.quadraticCurveTo(-1.15,2.3,-1.1,2.12);shell.quadraticCurveTo(-1.22,1.3,-1.1,.55);
+shell.holes.push(rr(new THREE.Path(),-.9,.65,.9,2.07,.09));
+slab(shell,.3,.05,bz,.08);
+const lip=rr(new THREE.Shape(),-.96,.59,.96,2.13,.12);lip.holes.push(rr(new THREE.Path(),-.88,.67,.88,2.05,.07));slab(lip,.04,.02,brass,.43);
+M(box(2.06,1.7,.4),bzD,0,1.4,-.17,mc);
+// five curved drums, each showing one column of the reel canvas
 const gridT=canvas(250,200);gridT.userData.g.scale(.5,.5);
-M(plane(1.75,1.39),basic({map:gridT,color:0xe8e0d0}),0,1.355,.335,mc);
-// button deck and coin tray
-M(box(1.8,.06,.34),dark,0,.47,.52,mc).rotation.x=.22;
-[[-.55,0x9c2a18],[-.3,0xb08a35],[-.05,0x3a6a4a]].forEach(([x,c])=>{M(cyl(.09,.1,.05,8),ink,x,.51,.55,mc).rotation.x=.22;M(cyl(.065,.075,.07,8),mat({color:c,shininess:50}),x,.54,.557,mc).rotation.x=.22});
-M(box(.5,.05,.03),ink,.45,.52,.57,mc).rotation.x=.22;
-M(box(1,.04,.34),brass,0,.16,.55,mc);M(box(1,.1,.04),brass,0,.21,.72,mc);[-.5,.5].forEach(x=>M(box(.04,.1,.34),brass,x,.21,.55,mc));M(box(.8,.16,.02),ink,0,.3,.41,mc);
-const gold=mat({color:0xd8ac30,emissive:0x2a1a00,shininess:80});for(let i=0;i<14;i++){const c=M(cyl(.045,.045,.014,8),gold,(Math.random()-.5)*.8,.19+Math.random()*.03,.54+Math.random()*.12,mc);c.rotation.set(Math.random()*.5,0,Math.random()*.5)}
-const lever=group(1.29,1.15,.15,mc);M(cyl(.13,.13,.1,8),brass,0,0,0,lever).rotation.z=Math.PI/2;M(cyl(.035,.045,.75,8),mat({color:0x8a8478,shininess:60}),.07,.38,0,lever);M(ball(.13),mat({color:0xb02c18,shininess:70}),.07,.8,0,lever);
+const drumMat=basic({map:gridT,vertexColors:true});
+for(let c=0;c<5;c++){const geo=new THREE.PlaneGeometry(.322,1.42,1,14),p=geo.attributes.position,uv=geo.attributes.uv,col=[];
+ for(let k=0;k<p.count;k++){const t=p.getY(k)/.71;p.setZ(k,Math.cos(t*1.25)*.2);uv.setX(k,(c+uv.getX(k))/5);const l=1.05-Math.pow(Math.abs(t),2.6)*.68;col.push(l,l*.96,l*.88)}
+ geo.setAttribute('color',new THREE.Float32BufferAttribute(col,3));geo.computeVertexNormals();M(geo,drumMat,(c-2)*.35,1.36,.09,mc)}
+M(box(1.8,1.45,.02),ink,0,1.36,.075,mc);
+for(let c=0;c<6;c++){const x=(c-2.5)*.35;M(box(.024,1.42,.1),bzD,x,1.36,.27,mc)}
+// pointers either side of the drums
+[-1,1].forEach(d=>{M(cone(.055,.12,4),basic({color:0xc8321e}),d*.9,1.36,.47,mc).rotation.z=d*Math.PI/2});
+// rivets and fire-gem lights around the window
+for(let i=0;i<9;i++)[.595,2.125].forEach(y=>M(ball(.026),brass,-.88+i*.22,y,.49,mc));
+const lights=[];[-1.04,1.04].forEach(x=>{for(let i=0;i<7;i++){const y=.76+i*.205;M(ring(.038,.014),brass,x,y,.44,mc);lights.push(M(ball(.032),basic({color:0x553311}),x,y,.44,mc))}});
+// marquee: what you owe
+const signT=canvas(160,44);
+const sf=rr(new THREE.Shape(),-.55,2.2,.55,2.52,.09);slab(sf,.06,.025,brass,.42);
+M(plane(1,.275),basic({map:signT}),0,2.36,.515,mc);
+function marquee(n,label){const g=signT.userData.g;px(g,'#120a06',0,0,160,44);g.textAlign='center';g.fillStyle='#8a5a30';g.font='bold 11px monospace';g.fillText(label,80,13);g.fillStyle='#ffb43c';g.font='bold 27px monospace';g.fillText(n,80,37);for(let y=0;y<44;y+=3)px(g,'rgba(0,0,0,.3)',0,y,160,1);signT.needsUpdate=true}
+M(ball(.11),brass,0,2.66,.42,mc);[-1,1].forEach(d=>{M(cone(.04,.2,6),brass,d*.11,2.76,.42,mc).rotation.z=-d*.6;M(ball(.022),basic({color:0x2fe0c8}),d*.045,2.68,.52,mc)});
+// coin mouth with teeth, tray under it
+slab(rr(new THREE.Shape(),-.62,.14,.62,.56,.16),.4,.04,bz,.02);
+M(box(.62,.2,.04),basic({color:0x080403}),0,.36,.47,mc);
+for(let i=0;i<7;i++){M(cone(.028,.08,4),bone,-.24+i*.08,.435,.5,mc).rotation.x=Math.PI;if(i<6)M(cone(.025,.06,4),bone,-.2+i*.08,.29,.5,mc)}
+M(box(.86,.04,.32),brass,0,.14,.6,mc);M(box(.9,.09,.05),brass,0,.19,.77,mc);[-.45,.45].forEach(x=>M(box(.05,.09,.32),brass,x,.19,.6,mc));
+const gold=mat({color:0xd8ac30,emissive:0x2a1a00,shininess:80});for(let i=0;i<18;i++){const c=M(cyl(.045,.045,.014,8),gold,(Math.random()-.5)*.7,.17+Math.random()*.04,.58+Math.random()*.13,mc);c.rotation.set(Math.random()*.6,0,Math.random()*.6)}
+// lion paws and plinth
+M(box(2.3,.14,.9),mat({map:rustT,color:0x4a4038}),0,.07,-.05,mc);
+[-.92,.92].forEach(x=>{M(cyl(.13,.19,.4,7),bzD,x,.34,.12,mc);const q=M(ball(.2),bz,x,.2,.24,mc);q.scale.set(1,.6,1.1);[-.1,0,.1].forEach(t=>M(ball(.065),brass,x+t,.16,.43,mc))});
+// pipe down the left, lever on the right
+[[-1.27,1.7,1.1],[-1.27,.75,.5]].forEach(a=>M(cyl(.055,.055,a[2],8),bzD,a[0],a[1],0,mc));[2.25,1.15,.55].forEach(y=>M(ring(.07,.022),brass,-1.27,y,0,mc).rotation.x=Math.PI/2);
+M(cyl(.2,.2,.16,10),bzD,1.24,1.1,.15,mc).rotation.z=Math.PI/2;M(cyl(.1,.1,.2,8),brass,1.26,1.1,.15,mc).rotation.z=Math.PI/2;
+const lever=group(1.34,1.1,.15,mc);M(cyl(.045,.065,.82,8),brass,.03,.42,0,lever);M(ring(.06,.022),bzD,.03,.8,0,lever).rotation.x=Math.PI/2;M(ball(.15),mat({color:0xa01c10,shininess:90,specular:0xffaa88,flatShading:false}),.03,.93,0,lever);
 
 // pottery icons, drawn once
 function drawIcon(g,i,col,bg){g.fillStyle=g.strokeStyle=col;g.lineCap='round';g.lineJoin='round';g.lineWidth=7;
@@ -128,16 +150,15 @@ function drawIcon(g,i,col,bg){g.fillStyle=g.strokeStyle=col;g.lineCap='round';g.
 const SIG={echo:['#2a6cff','E'],gold:['#ffd23d','G'],tooth:['#f4ecd8','T'],ember:['#ff4a1f','+']};
 // Hermes, Dionysus, Athena, Artemis, Ares, Poseidon, Zeus, Hades
 const HUE=['#ffbe1a','#c45cff','#fff6e0','#7ee89a','#ff3b2a','#3d8bff','#fbff4a','#2ff0d0'];
-const tiles=[];for(let i=0;i<8;i++){const c=document.createElement('canvas');c.width=c.height=100;const g=c.getContext('2d'),bg=i===7?'#0c2b28':'#211813';px(g,bg,0,0,100,100);
- px(g,HUE[i],5,5,90,3);px(g,HUE[i],5,92,90,3);px(g,HUE[i],5,5,3,90);px(g,HUE[i],92,5,3,90);
- g.save();g.translate(7,7);g.scale(.86,.86);
- if(i===6){g.save();g.strokeStyle='#3d6bff';g.lineWidth=10;g.lineJoin='round';g.beginPath();[[62,6],[24,56],[46,56],[34,94],[80,40],[56,40]].forEach(p=>g.lineTo(p[0],p[1]));g.closePath();g.stroke();g.restore()}
- drawIcon(g,i,HUE[i],bg);g.restore();grime(g,100,100,45);tiles.push(c)}
-function paint(grid,hi,blur){const g=gridT.userData.g;g.fillStyle=INK;g.fillRect(0,0,500,400);
+const tiles=[];for(let i=0;i<8;i++){const c=document.createElement('canvas');c.width=c.height=100;const g=c.getContext('2d'),bg='#261b13';px(g,bg,0,0,100,100);
+ g.save();g.translate(4,6);drawIcon(g,i,'#000000','#000000');g.restore();
+ if(i===6){g.save();g.strokeStyle='#3d6bff';g.lineWidth=11;g.lineJoin='round';g.beginPath();[[62,6],[24,56],[46,56],[34,94],[80,40],[56,40]].forEach(p=>g.lineTo(p[0],p[1]));g.closePath();g.stroke();g.restore()}
+ drawIcon(g,i,HUE[i],bg);grime(g,100,100,35);tiles.push(c)}
+function paint(grid,hi,blur){const g=gridT.userData.g;g.fillStyle='#261b13';g.fillRect(0,0,500,400);
  for(let k=0;k<20;k++){const x=k%5*100,y=(k/5|0)*100,c=grid[k],spinning=blur&&k%5>=blur.done;
   g.globalAlpha=hi&&!hi.includes(k)?.35:1;
   if(spinning){const o=(performance.now()*.9+k%5*37)%100,n=(performance.now()*.009|0)+k;g.save();g.beginPath();g.rect(x,y,100,100);g.clip();g.drawImage(tiles[n%8],x+4,y+o+4,92,92);g.drawImage(tiles[(n+3)%8],x+4,y+o-96,92,92);g.restore()}
-  else g.drawImage(tiles[c.i],x+4,y+4,92,92);
+  else g.drawImage(tiles[c.i],x,y,100,100);
   if(!spinning&&c.s){const[col,ch]=SIG[c.s];g.strokeStyle=col;g.lineWidth=7;g.strokeRect(x+7,y+7,86,86);g.fillStyle=col;g.beginPath();g.arc(x+80,y+80,15,0,7);g.fill();g.fillStyle=INK;g.font='bold 22px Georgia';g.textAlign='center';g.fillText(ch,x+80,y+88)}
   if(hi&&hi.includes(k)){g.strokeStyle='#fff3b0';g.lineWidth=6;g.strokeRect(x+3,y+3,94,94)}
   g.globalAlpha=1}
@@ -195,12 +216,12 @@ function dressShop(){S.shop.forEach((it,i)=>{const u=pillars[i].userData;if(u.to
  u.top=r?emblem(r.g,pillars[i],0,1.5,0,1.5):null});lid.visible=S.refreshed}
 
 // ---------- relics on the machine ----------
-const SPOTS=[[-.8,2.45,0],[.8,2.45,0],[-.35,2.7,-.05],[.35,2.7,-.05],[-1.32,1.8,.3],[-1.32,1.35,.3],[-1.32,.9,.3],[1.32,.75,.3],[.2,.62,.58],[.45,.62,.58],[.7,.62,.58],[1.4,.42,.3]];
+const SPOTS=[[-.8,2.55,.3],[.8,2.55,.3],[-.45,2.72,.25],[.45,2.72,.25],[-1.4,1.9,.2],[-1.4,1.45,.2],[-1.4,.95,.2],[1.32,.65,.3],[-.72,2.36,.55],[.72,2.36,.55],[-.78,.36,.5],[.78,.36,.5]];
 let trinkets=[];
 function dressMachine(){trinkets.forEach(t=>mc.remove(t));trinkets=S.relics.map((id,i)=>{const p=SPOTS[i%12],e=emblem(L.RELICS[id].g,mc,p[0],p[1],p[2],1);e.userData={kind:'relic',k:i};return e})}
 
 // ---------- camera ----------
-const VIEWS={machine:{p:[0,1.55,1.75],yaw:0,pitch:-.07},window:{p:[-3.35,1.7,-.6],yaw:Math.PI/2,pitch:0},shop:{p:[2.3,1.9,0],yaw:-Math.PI/2,pitch:-.2}};
+const VIEWS={machine:{p:[0,1.56,1.86],yaw:0,pitch:-.068},window:{p:[-3.35,1.7,-.6],yaw:Math.PI/2,pitch:0},shop:{p:[2.3,1.9,0],yaw:-Math.PI/2,pitch:-.2}};
 const look={yaw:0,pitch:0};
 function go(v){view=v;look.yaw=look.pitch=0;$('card').style.display='none';if(v!=='machine')$('win').textContent='';hud()}
 C.position.set(...VIEWS.machine.p);
@@ -233,10 +254,10 @@ $('inv').onclick=openRelics;
 document.querySelectorAll('#nav [data-v]').forEach(b=>b.onclick=()=>{if(!busy){audio();go(b.dataset.v)}});
 
 // ---------- HUD ----------
-function hud(){const d=L.debtOf(S);$('hud').innerHTML=`<span>Debt ${S.debt+1}${S.endless?'':'/15'}: <b>${fmt(d)}</b></span><span>Coins <b>${fmt(S.coins)}</b></span><span>Teeth <b>${S.teeth}</b></span><span>Round <b>${S.round}/3</b></span><span>Spins <b>${S.spins}</b></span>`;
+function hud(){const d=L.debtOf(S);marquee(fmt(d),S.coins>=d?'PAY UP':'YOU OWE');$('hud').innerHTML=`<span>Debt ${S.debt+1}${S.endless?'':'/15'}: <b>${fmt(d)}</b></span><span>Coins <b>${fmt(S.coins)}</b></span><span>Teeth <b>${S.teeth}</b></span><span>Round <b>${S.round}/3</b></span><span>Spins <b>${S.spins}</b></span>`;
  $('spin').disabled=busy||S.spins<1;$('spin').textContent=view==='machine'?'SPIN':'BACK';if(view!=='machine')$('spin').disabled=busy;
  const t=L.teethFor(S);$('pay').textContent=`Pay Hades (+${t.teeth} teeth)`;$('pay').style.display=S.coins>=d&&!S.dead?'':'none';$('pay').disabled=busy}
-const say=t=>{$('msg').textContent=t};
+let sayT;const say=t=>{$('msg').textContent=t;clearTimeout(sayT);if(t)sayT=setTimeout(()=>{$('msg').textContent=''},2600)};
 function save(){store.set('hades-run',S.dead?null:S);const best=Math.max(store.get('hades-best')||0,S.debt);store.set('hades-best',best)}
 
 // ---------- tapping fingers when you're in trouble ----------
@@ -319,7 +340,7 @@ paint(S.grid);dressShop();hud();
  const v=VIEWS[view],p=v.p;C.position.x+=(p[0]-C.position.x)*.09;C.position.y+=(p[1]-C.position.y)*.09;C.position.z+=(p[2]-C.position.z)*.09;
  let dy=v.yaw+look.yaw-C.rotation.y;C.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*.1;C.rotation.x+=(v.pitch+look.pitch-C.rotation.x)*.1;
  torches.forEach((o,i)=>{const k=Math.sin(n/90+i*2)*.5+Math.sin(n/37+i)*.5;o.f.visible=!o.off;o.f.scale.y=1+k*.18;o.f.scale.x=1-k*.07;o.f.rotation.z=Math.sin(n/130+i*4)*.07;o.l.intensity=o.off?.08:.8+k*.12});
- lamp.intensity=torches[0].off?.25:1.1+Math.sin(n/90)*.07+Math.sin(n/37)*.05+Math.random()*.04;
+ lamp.intensity=torches[0].off?.25:.85+Math.sin(n/90)*.07+Math.sin(n/37)*.05+Math.random()*.04;
  const chase=Math.floor(n/(busy?60:220));lights.forEach((b,i)=>b.material.color.setHex((i+chase)%4===0?0xffd060:0x4a2a10));
  hades.position.y=Math.sin(n/900)*.02;
  pillars.forEach((pl,i)=>{const u=pl.userData;u.glow.opacity=.6+Math.sin(n/300+i)*.3;if(u.top){u.top.rotation.y=n/900;u.top.position.y=1.5+Math.sin(n/500+i)*.04}});
