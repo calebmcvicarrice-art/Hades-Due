@@ -223,11 +223,11 @@ M(box(.52,.075,.1),iron,0,.27,.11,head);
 // hulking shoulders and cloak
 const chest=group(.06,0,0,hades);
 M(cyl(.3,.75,.5,6),hair,0,1.24,-.02,chest).scale.z=.35;
-[-1,1].forEach(d=>{const p=M(new THREE.DodecahedronGeometry(.23),iron,d*.52,1.4,.03,chest);p.scale.z=.6;[0,1,2].forEach(k=>M(cone(.035,.24-k*.04,4),fang,d*(.52+k*.12),1.6-k*.06,.08,chest).rotation.z=-d*(.3+k*.4))});
+[-1,1].forEach(d=>{const p=M(new THREE.DodecahedronGeometry(.23),mat({color:0x100e0c,shininess:2,specular:0x000000}),d*.52,1.4,.03,chest);p.scale.z=.6;[0,1,2].forEach(k=>M(cone(.035,.24-k*.04,4),fang,d*(.52+k*.12),1.6-k*.06,.08,chest).rotation.z=-d*(.3+k*.4))});
 const barM=mat({color:0x3a2416,shininess:30});
 for(let x=-.7;x<=.75;x+=.28)M(cyl(.026,.026,1.5,8),barM,x+.02,1.85,.36,win);
 M(cyl(.03,.03,1.7,8),barM,0,2.34,.36,win).rotation.z=Math.PI/2;
-const hl=new THREE.PointLight(0x8dffb0,.75,1.9);hl.position.set(.3,1.35,.85);win.add(hl);
+const hl=new THREE.PointLight(0x8dffb0,.75,1.9);hl.position.set(.1,1.45,.95);win.add(hl);
 const back=new THREE.PointLight(0x22ff66,.6,2.6);back.position.set(-.35,1.9,.3);win.add(back);
 // arm and clawed hand, parked behind the bars
 const arm=group(.05,1.35,-1.1,win);
