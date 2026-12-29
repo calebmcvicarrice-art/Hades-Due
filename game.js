@@ -231,14 +231,30 @@ const hl=new THREE.PointLight(0x8dffb0,.75,1.9);hl.position.set(.1,1.45,.95);win
 const back=new THREE.PointLight(0x22ff66,.6,2.6);back.position.set(-.35,1.9,.3);win.add(back);
 // arm and clawed hand, parked behind the bars
 const ARM_A=.55,arm=group(-1,1.35,-1.1,win);arm.rotation.y=ARM_A;
-M(cyl(.085,.17,1.9,7),flesh,0,0,-.85,arm).rotation.x=Math.PI/2;
-M(cyl(.125,.135,.28,7),iron,0,0,-.3,arm).rotation.x=Math.PI/2;
-const hand=group(0,0,.15,arm);M(box(.27,.085,.24),flesh,0,0,0,hand);
-const joint=(p,x,y,z,w,l)=>{const g=group(x,y,z,p);M(box(w,w*.95,l),flesh,0,0,l/2,g);M(ball(w*.6),shade,0,0,0,g);return g};
-const digit=(x,z,l,yaw)=>{const a=joint(hand,x,0,z,.056,l),b=joint(a,0,0,l,.047,l*.85),c=joint(b,0,0,l*.85,.038,l*.6);M(cone(.022,.1,4),iron,0,0,l*.6+.045,c).rotation.x=Math.PI/2;a.rotation.y=yaw;return[a,b,c]};
-const fingers=[digit(-.102,.11,.12,-.12),digit(-.035,.12,.14,-.04),digit(.035,.12,.135,.04),digit(.1,.11,.11,.14),digit(.13,-.02,.11,.8)];
+const soft=mat({color:0x5f6e66,flatShading:false,shininess:22,specular:0x335544});
+const orb=(r,m,x,y,z,p,sx,sy,sz)=>{const o=M(new THREE.SphereGeometry(r,16,12),m,x,y,z,p);o.scale.set(sx||1,sy||1,sz||1);return o};
+M(cyl(.085,.17,1.9,18),soft,0,0,-.85,arm).rotation.x=Math.PI/2;
+M(cyl(.128,.14,.28,18),iron,0,0,-.3,arm).rotation.x=Math.PI/2;
+const hand=group(0,0,.15,arm);orb(.15,soft,0,0,-.01,hand,1,.42,.95);orb(.085,soft,0,0,-.11,hand,1.1,.8,1.2);
+const joint=(p,x,y,z,w,l)=>{const g=group(x,y,z,p);M(cyl(w*.46,w*.58,l,12),soft,0,0,l/2,g).rotation.x=Math.PI/2;orb(w*.6,soft,0,0,0,g);return g};
+const digit=(x,z,l,yaw)=>{const a=joint(hand,x,0,z,.062,l),b=joint(a,0,0,l,.053,l*.85),c=joint(b,0,0,l*.85,.043,l*.6);orb(.02,soft,0,0,l*.6,c);M(cone(.018,.09,10),iron,0,0,l*.6+.045,c).rotation.x=Math.PI/2;a.rotation.y=yaw;return[a,b,c]};
+const fingers=[digit(-.102,.1,.12,-.12),digit(-.035,.11,.14,-.04),digit(.035,.11,.135,.04),digit(.1,.1,.11,.14),digit(.12,-.04,.11,.8)];
 const curl=k=>fingers.forEach(f=>f.forEach((g,n)=>g.rotation.x=k*(n?.8:.6)));
 arm.visible=false;
+W.add(C);const grip=group(0,0,0,C);grip.visible=false;
+const V=a=>new THREE.Vector3(...a),UP=V([0,1,0]);
+function limb(pts,r0,r1,m,claw){const c=new THREE.CatmullRomCurve3(pts.map(V)).getPoints(12);
+ for(let k=0;k<12;k++){const a=c[k],d=c[k+1].clone().sub(a),ra=r0+(r1-r0)*k/12,rb=r0+(r1-r0)*(k+1)/12,o=M(cyl(rb,ra,d.length(),12),m,0,0,0,grip);o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(UP,d.normalize());orb(ra,m,a.x,a.y,a.z,grip)}
+ const tip=c[12];orb(r1,m,tip.x,tip.y,tip.z,grip);
+ if(claw){const d=tip.clone().sub(c[11]).normalize(),o=M(cone(r1*.8,.08,10),iron,0,0,0,grip);o.position.copy(tip).addScaledVector(d,.04);o.quaternion.setFromUnitVectors(UP,d)}}
+// forearm from your left, palm across the throat, four fingers round one side, thumb round the other
+limb([[-1.3,-.34,-1.75],[-.55,-.34,-.95],[-.1,-.36,-.5]],.15,.075,soft);
+limb([[-.45,-.335,-.85],[-.3,-.345,-.71]],.12,.115,iron);
+orb(.12,soft,-.04,-.36,-.45,grip,1.25,.75,.7);
+[[0,.036],[1,.033],[2,.031],[3,.027]].forEach(([n,r])=>{const y=-.09-n*.058;limb([[-.08,-.34-n*.012,-.45],[-.27-n*.004,y-.07,-.46],[-.36+n*.008,y,-.36],[-.27+n*.012,y+.022,-.23]],r*1.2,r*.7,soft,true)});
+limb([[.04,-.35,-.45],[.23,-.29,-.46],[.34,-.16,-.37],[.27,-.085,-.24]],.058,.028,soft,true);
+grip.traverse(o=>{if(o.isMesh){o.frustumCulled=false}});
+const gripLight=new THREE.PointLight(0x8dffb0,.55,1.3);gripLight.position.set(.15,.15,-.15);grip.add(gripLight);
 
 // ---------- pillars (right side) ----------
 const tip=group(5.2,0,3.1);
@@ -359,9 +375,14 @@ async function death(){
  busy=true;go('window');hud();say('You came up short.');for(let i=0;i<5;i++){tap();await wait(220-i*30)}
  if(L.miss(S)==='phoenix'){say('Phoenix Ash burns. He lets you off. Once.');dressMachine();dressShop();save();busy=false;hud();return}
  store.set('hades-run',null);store.set('hades-best',Math.max(store.get('hades-best')||0,S.debt));
- hand.rotation.z=Math.PI/2;hand.scale.x=1;arm.position.set(-1.47,1.55,-1.1);look.pitch=-.12;curl(-.45);
- await armTo(1.2,220);clang();choke();curl(.7);
- const t0=performance.now();while(performance.now()-t0<2600){const k=(performance.now()-t0)/2600;$('fx').style.opacity=Math.min(1,k*1.3);R.domElement.style.transform=`translate(${(Math.random()-.5)*14*(1-k)}px,${(Math.random()-.5)*14*(1-k)}px)`;await wait(30)}
+ look.yaw=0;look.pitch=.04;document.body.classList.add('dying');say('');
+ // lunge: the hand flies in from the bars and clamps on
+ grip.visible=true;const t1=performance.now();let k=0;
+ while(k<1){k=Math.min(1,(performance.now()-t1)/260);const r=1-k*k;grip.position.set(-.25*r,.16*r,-.95*r);grip.scale.set(1+.45*r,1,1);await wait(16)}
+ clang();choke();
+ const t0=performance.now();while(performance.now()-t0<2600){const k=(performance.now()-t0)/2600,sq=Math.min(1,k*5)*.09+Math.sin(k*42)*.012;
+  grip.scale.set(1-sq,1,1);grip.position.set((Math.random()-.5)*.012,Math.sin(k*21)*.008+k*.025,0);
+  $('fx').style.opacity=Math.min(1,Math.pow(k*1.2,2.4));R.domElement.style.transform=`translate(${(Math.random()-.5)*14*(1-k)}px,${(Math.random()-.5)*14*(1-k)}px)`;await wait(30)}
  const b=$('black');b.style.display='flex';b.innerHTML='';await wait(900);
  b.innerHTML=`<div>WELCOME TO TARTARUS</div><div style="font-size:14px;color:#f0c08a">Debts paid: ${S.debt}</div><button>Try again</button>`;
  b.querySelector('button').onclick=()=>{start(null)}}
@@ -380,7 +401,7 @@ $('spin').onclick=pull;$('pay').onclick=payNow;
 
 // ---------- start ----------
 function start(saved){audio();S=saved||L.newState();if(!saved)L.stock(S);busy=false;
- $('title').style.display=$('black').style.display='none';$('fx').style.opacity=0;R.domElement.style.transform='';arm.visible=false;arm.position.z=-1.1;torches.forEach(t=>t.off=false);
+ $('title').style.display=$('black').style.display='none';$('fx').style.opacity=0;R.domElement.style.transform='';arm.visible=false;grip.visible=false;document.body.classList.remove('dying');arm.position.z=-1.1;torches.forEach(t=>t.off=false);
  dressShop();dressMachine();paint(S.grid);$('win').textContent='';go('machine');say('Tap the lever or SPIN. Drag to look around.');save();
  if(S.spins===0){if(S.round===3)deadline();else finishRound()}}
 const saved=store.get('hades-run'),best=store.get('hades-best')||0;
