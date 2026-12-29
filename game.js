@@ -393,10 +393,10 @@ async function death(){
  b.querySelector('button').onclick=()=>{start(null)}}
 async function payNow(){
  if(busy)return;audio();busy=true;$('card').style.display='none';go('window');hud();await wait(900);
- hand.rotation.z=0;hand.scale.x=-1;curl(.1);arm.position.set(-1.08,1.4,-1.1);await armTo(.62,800);say('Drop it in.');
- const drops=[];for(let i=0;i<8;i++){const c=M(cyl(.045,.045,.012),mat({color:0xffd23d,emissive:0x553300}),.05+(Math.random()-.5)*.16,2,.8+Math.random()*.1,win);drops.push(c);
-  for(let f=0;f<7;f++){c.position.y=2-.5*(f/6)*(f/6);await wait(16)}coin(1+i*.08)}
- await wait(300);curl(-.9);drops.forEach(c=>win.remove(c));await armTo(-1.1,600);arm.visible=false;
+ hand.rotation.z=0;hand.scale.x=-1;curl(-.55);arm.position.set(-1.08,1.4,-1.1);await armTo(.62,800);say('Drop it in.');
+ const drops=[];for(let i=0;i<8;i++){const c=M(cyl(.045,.045,.012),mat({color:0xffd23d,emissive:0x553300}),.05+(Math.random()-.5)*.16,2,.72+Math.random()*.08,win);drops.push(c);
+  for(let f=0;f<7;f++){c.position.y=2-.54*(f/6)*(f/6);await wait(16)}coin(1+i*.08)}
+ await wait(300);for(let k=1;k<=8;k++){curl(-.55-k*.1);if(k===5)drops.forEach(c=>win.remove(c));await wait(30)}tap();await wait(150);await armTo(-1.1,600);arm.visible=false;
  const r=L.pay(S);if(!r){busy=false;return hud()}
  say(`Paid ${fmt(r.paid)}. He tosses you ${r.teeth} teeth.`+(r.carry?` ${r.carry} spins carried over.`:''));dressShop();save();busy=false;hud();
  if(r.escaped)elysium()}
