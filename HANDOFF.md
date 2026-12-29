@@ -21,7 +21,7 @@ Phone game, played horizontally. Roguelike slot machine in the style of CloverPi
 - Sigils (universal, on any icon): Echo pays again, Gold doubles, Tooth drops a tooth, Ember +1x for the round.
 - Relics last the whole run and sit physically on the machine. 8 slots, up to 12. Unwanted ones can be fed to Hades for teeth.
 - Shop: 8 god pillars, 5 show at a time, restocked each round. Tip jar refreshes once per round for 2 teeth.
-- Pillar glow/decor: Hermes silver (wings, snake staff), Dionysus purple (vines, cup), Athena white (owl, olive), Artemis pale green (antlers, moon), Ares blood red (shield, spears), Poseidon deep blue (barnacles, water), Zeus electric yellow (sparks, eagle), Hades ghostly teal (chains, black candles). Cursed relics: black-green with cracks.
+- Pillar glow/decor: Hermes golden yellow (wings, snake staff), Dionysus purple (vines, cup), Athena white (owl, olive), Artemis pale green (antlers, moon), Ares blood red (shield, spears), Poseidon deep blue (barnacles, water), Zeus electric yellow (sparks, eagle), Hades ghostly teal (chains, black candles). Cursed relics: black-green with cracks.
 - All 58 relics are defined in logic.js.
 
 ## Current build

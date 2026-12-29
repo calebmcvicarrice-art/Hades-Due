@@ -5,7 +5,7 @@ const WEIGHT=[24,22,15,14,9,8,5,3];
 const PAY=[50,50,75,75,100,100,150,250];
 const DEBTS=[500,1200,2500,5000,10000,20000,40000,80000,160000,320000,640000,1300000,2500000,5000000,10000000];
 const GODS=[
- {n:'Hermes',c:0xc9d4e0},{n:'Dionysus',c:0xa845e0},{n:'Athena',c:0xfff6dd},{n:'Artemis',c:0x8fe0a0},
+ {n:'Hermes',c:0xffbe1a},{n:'Dionysus',c:0xa845e0},{n:'Athena',c:0xfff6dd},{n:'Artemis',c:0x8fe0a0},
  {n:'Ares',c:0xd4231c},{n:'Poseidon',c:0x2a6cff},{n:'Zeus',c:0xffe21f},{n:'Hades',c:0x2fe0c8}];
 // [id,name,god(0-7, 8=cursed, 9=sigil),price,text]
 const R=[

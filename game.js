@@ -77,10 +77,14 @@ M(plane(14,11),mat({color:0x0d0a08}),0,4.4,.5).rotation.x=Math.PI/2;
 // chains
 [[-1.75,-1.7],[1.85,-1.9]].forEach(([x,z])=>{for(let i=0;i<15;i++){const l=M(ring(.05,.014),mat({color:0x4a423a,shininess:30}),x,4.35-i*.085,z);l.rotation.y=i%2?Math.PI/2:0}});
 W.add(new THREE.AmbientLight(0x8a9a80,.34));
-const torches=[[-2.9,-2.45],[2.9,-2.45],[6.6,1.5]].map(([x,z])=>{M(cyl(.05,.03,.5),bronze,x,2.3,z);const f=M(cone(.11,.34),basic({color:0xff8a1f}),x,2.7,z);const l=new THREE.PointLight(0xff6a22,.8,6);l.position.set(x*.93,2.7,z+.45);W.add(l);return{f,l}});
-// one harsh hanging lamp
-M(cyl(.012,.012,1.4),ink,0,3.75,-.15);M(cone(.24,.2,8),mat({color:0x2a3a28}),0,3.0,-.15);const bulb=M(ball(.06),basic({color:0xfff0b0}),0,2.9,-.15);
-const lamp=new THREE.PointLight(0xffe2a0,1.15,5.5,1.4);lamp.position.set(0,2.75,.35);W.add(lamp);
+// Greek torches: wooden shaft, bronze cup, layered flame
+const wood=mat({color:0x5a3518}),flames=[[.16,.5,0xd4380c],[.11,.38,0xff8a1f],[.06,.26,0xffe27a]];
+const torches=[[-2.12,-2.42],[2.12,-2.42],[6.8,1.5]].map(([x,z])=>{
+ M(box(.12,.24,.06),ink,x,2.42,z-.1);M(cyl(.045,.028,.55,8),wood,x,2.52,z);M(cyl(.12,.06,.14,8),bronze,x,2.84,z);M(ring(.12,.018),bronze,x,2.91,z).rotation.x=Math.PI/2;
+ const f=group(x,2.9,z);flames.forEach(([r,h,c],k)=>M(cone(r,h,7),basic({color:c,fog:false}),0,h/2,k*.05,f));
+ const l=new THREE.PointLight(0xff7a2a,1,6.5);l.position.set(x*.93,2.95,z+.5);W.add(l);return{f,l}});
+// firelight on the machine, as if from a torch above the player
+const lamp=new THREE.PointLight(0xffb060,1.1,5.5,1.4);lamp.position.set(0,2.75,.45);W.add(lamp);
 
 // ---------- slot machine ----------
 const mc=group(0,0,-1.2);
@@ -110,11 +114,11 @@ const gold=mat({color:0xd8ac30,emissive:0x2a1a00,shininess:80});for(let i=0;i<14
 const lever=group(1.29,1.15,.15,mc);M(cyl(.13,.13,.1,8),brass,0,0,0,lever).rotation.z=Math.PI/2;M(cyl(.035,.045,.75,8),mat({color:0x8a8478,shininess:60}),.07,.38,0,lever);M(ball(.13),mat({color:0xb02c18,shininess:70}),.07,.8,0,lever);
 
 // pottery icons, drawn once
-function drawIcon(g,i){g.fillStyle=g.strokeStyle=INK;g.lineCap='round';g.lineJoin='round';g.lineWidth=7;
+function drawIcon(g,i,col,bg){g.fillStyle=g.strokeStyle=col;g.lineCap='round';g.lineJoin='round';g.lineWidth=7;
  const P=(pts)=>{g.beginPath();pts.forEach(p=>g.lineTo(p[0],p[1]));g.fill()},O=(x,y,r)=>{g.beginPath();g.arc(x,y,r,0,7);g.fill()},S_=(pts)=>{g.beginPath();pts.forEach(p=>g.lineTo(p[0],p[1]));g.stroke()};
  if(i===0){P([[34,22],[56,22],[58,58],[82,66],[82,80],[34,80]]);S_([[34,30],[12,18]]);S_([[34,42],[12,34]]);S_([[34,54],[16,50]])}
  if(i===1){[[34,38],[50,38],[66,38],[42,54],[58,54],[50,70]].forEach(p=>O(p[0],p[1],10));S_([[50,26],[56,12],[72,14]])}
- if(i===2){g.beginPath();g.ellipse(50,55,28,34,0,0,7);g.fill();P([[24,30],[26,8],[44,24]]);P([[76,30],[74,8],[56,24]]);g.fillStyle=LIGHT;O(39,42,11);O(61,42,11);g.fillStyle=INK;O(39,42,5);O(61,42,5)}
+ if(i===2){g.beginPath();g.ellipse(50,55,28,34,0,0,7);g.fill();P([[24,30],[26,8],[44,24]]);P([[76,30],[74,8],[56,24]]);g.fillStyle=bg;O(39,42,11);O(61,42,11);g.fillStyle=col;O(39,42,5);O(61,42,5)}
  if(i===3){g.beginPath();g.arc(30,50,40,-1.2,1.2);g.stroke();g.lineWidth=3;S_([[44,13],[44,87]]);g.lineWidth=6;S_([[14,50],[88,50]]);P([[94,50],[76,40],[76,60]])}
  if(i===4){g.beginPath();g.arc(50,48,28,Math.PI,0);g.fill();P([[22,48],[78,48],[76,86],[60,86],[56,62],[44,62],[40,86],[24,86]]);g.lineWidth=10;g.beginPath();g.arc(50,34,28,3.6,5.8);g.stroke()}
  if(i===5){S_([[50,90],[50,12]]);S_([[24,16],[26,42],[74,42],[76,16]]);P([[50,4],[42,18],[58,18]]);P([[24,8],[16,22],[32,22]]);P([[76,8],[68,22],[84,22]])}
@@ -122,7 +126,13 @@ function drawIcon(g,i){g.fillStyle=g.strokeStyle=INK;g.lineCap='round';g.lineJoi
  if(i===7){g.lineWidth=9;S_([[50,92],[50,46]]);S_([[28,8],[30,40],[50,48],[70,40],[72,8]]);P([[28,2],[20,20],[36,20]]);P([[72,2],[64,20],[80,20]]);O(50,92,7)}
 }
 const SIG={echo:['#2a6cff','E'],gold:['#ffd23d','G'],tooth:['#f4ecd8','T'],ember:['#ff4a1f','+']};
-const tiles=[];for(let i=0;i<8;i++){const c=document.createElement('canvas');c.width=c.height=100;const g=c.getContext('2d');g.fillStyle=i===7?'#f0b45a':LIGHT;g.fillRect(0,0,100,100);g.fillStyle='#ffc084';g.fillRect(0,0,100,6);g.fillStyle='#8a4420';g.fillRect(0,90,100,10);g.fillRect(94,0,6,100);drawIcon(g,i);grime(g,100,100,60);tiles.push(c)}
+// Hermes, Dionysus, Athena, Artemis, Ares, Poseidon, Zeus, Hades
+const HUE=['#ffbe1a','#c45cff','#fff6e0','#7ee89a','#ff3b2a','#3d8bff','#fbff4a','#2ff0d0'];
+const tiles=[];for(let i=0;i<8;i++){const c=document.createElement('canvas');c.width=c.height=100;const g=c.getContext('2d'),bg=i===7?'#0c2b28':'#211813';px(g,bg,0,0,100,100);
+ px(g,HUE[i],5,5,90,3);px(g,HUE[i],5,92,90,3);px(g,HUE[i],5,5,3,90);px(g,HUE[i],92,5,3,90);
+ g.save();g.translate(7,7);g.scale(.86,.86);
+ if(i===6){g.save();g.strokeStyle='#3d6bff';g.lineWidth=10;g.lineJoin='round';g.beginPath();[[62,6],[24,56],[46,56],[34,94],[80,40],[56,40]].forEach(p=>g.lineTo(p[0],p[1]));g.closePath();g.stroke();g.restore()}
+ drawIcon(g,i,HUE[i],bg);g.restore();grime(g,100,100,45);tiles.push(c)}
 function paint(grid,hi,blur){const g=gridT.userData.g;g.fillStyle=INK;g.fillRect(0,0,500,400);
  for(let k=0;k<20;k++){const x=k%5*100,y=(k/5|0)*100,c=grid[k],spinning=blur&&k%5>=blur.done;
   g.globalAlpha=hi&&!hi.includes(k)?.35:1;
@@ -308,8 +318,8 @@ paint(S.grid);dressShop();hud();
 (function loop(n){requestAnimationFrame(loop);n=n||0;
  const v=VIEWS[view],p=v.p;C.position.x+=(p[0]-C.position.x)*.09;C.position.y+=(p[1]-C.position.y)*.09;C.position.z+=(p[2]-C.position.z)*.09;
  let dy=v.yaw+look.yaw-C.rotation.y;C.rotation.y+=Math.atan2(Math.sin(dy),Math.cos(dy))*.1;C.rotation.x+=(v.pitch+look.pitch-C.rotation.x)*.1;
- torches.forEach((o,i)=>{const k=Math.sin(n/90+i*2)*.5+Math.sin(n/37+i)*.5;o.f.visible=!o.off;o.f.scale.y=1+k*.18;o.l.intensity=o.off?.08:.8+k*.12});
- const fl=Math.random()<.012?.55:1;lamp.intensity=torches[0].off?.25:1.15*fl+Math.sin(n/70)*.03;bulb.visible=fl===1;
+ torches.forEach((o,i)=>{const k=Math.sin(n/90+i*2)*.5+Math.sin(n/37+i)*.5;o.f.visible=!o.off;o.f.scale.y=1+k*.18;o.f.scale.x=1-k*.07;o.f.rotation.z=Math.sin(n/130+i*4)*.07;o.l.intensity=o.off?.08:.8+k*.12});
+ lamp.intensity=torches[0].off?.25:1.1+Math.sin(n/90)*.07+Math.sin(n/37)*.05+Math.random()*.04;
  const chase=Math.floor(n/(busy?60:220));lights.forEach((b,i)=>b.material.color.setHex((i+chase)%4===0?0xffd060:0x4a2a10));
  hades.position.y=Math.sin(n/900)*.02;
  pillars.forEach((pl,i)=>{const u=pl.userData;u.glow.opacity=.6+Math.sin(n/300+i)*.3;if(u.top){u.top.rotation.y=n/900;u.top.position.y=1.5+Math.sin(n/500+i)*.04}});
