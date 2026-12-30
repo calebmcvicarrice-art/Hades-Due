@@ -2,40 +2,107 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Hades' Due</title>
 <style>
-html,body{margin:0;height:100%;overflow:hidden;background:#0b0807;font-family:Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none;color:#f0c08a}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b0807;font-family:monospace;font-size:10.5px;line-height:1.6;touch-action:none;user-select:none;-webkit-user-select:none;color:#f0d2a4}
 canvas{display:block}
-button{font:bold 14px Georgia,serif;color:#f0a35e;background:#17120fee;border:2px solid #c96a32;border-radius:10px;padding:8px 12px}
-button:disabled{opacity:.4}
-#hud{position:fixed;top:6px;left:8px;right:8px;display:flex;justify-content:center;gap:14px;font-size:14px;pointer-events:none;text-shadow:0 0 4px #000,0 0 4px #000}
-#hud b{color:#ffd27a}
-#nav{position:fixed;left:8px;bottom:8px;display:flex;gap:6px}
-#act{position:fixed;right:8px;bottom:8px;display:flex;gap:8px;align-items:flex-end}
-#spin{width:104px;height:74px;border-radius:40px;font-size:22px}
-#msg{position:fixed;top:30px;left:0;right:0;text-align:center;font-weight:bold;font-size:16px;pointer-events:none;text-shadow:0 0 5px #000,0 0 5px #000}
-#win{position:fixed;top:52px;left:0;right:0;text-align:center;font-weight:900;font-size:34px;color:#ffd23d;pointer-events:none;text-shadow:0 0 8px #000,0 3px 0 #7a2a0a}
-.panel{position:fixed;inset:0;background:#0b0807ee;display:none;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:12px;text-align:center;overflow:auto;touch-action:pan-y}
-#card{position:fixed;left:50%;transform:translateX(-50%);bottom:92px;width:min(340px,80vw);background:#17120ff2;border:2px solid #c96a32;border-radius:12px;padding:10px;text-align:center;display:none;font-size:14px}
-#list{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;max-width:640px}
-#list button{width:190px;font-weight:normal;font-size:12px}
+.px svg{height:1em;fill:currentColor;vertical-align:top;shape-rendering:crispEdges;display:inline-block;filter:drop-shadow(0 .15em 0 #000000cc)}
+.plate{border:9px solid transparent;border-image:var(--stone) 8 fill / 9px;image-rendering:pixelated}
+button{font:14px/1.3 monospace;color:#fff0d8;background:none;border:9px solid transparent;border-image:var(--clay) 8 fill / 9px;image-rendering:pixelated;padding:3px 6px;cursor:pointer;filter:drop-shadow(0 3px 0 #000a)}
+button:active:not(:disabled){transform:translateY(2px);filter:brightness(1.2)}
+button:disabled{opacity:.45;filter:grayscale(.7)}
+.ic{display:block;width:24px;height:24px;background-size:contain;image-rendering:pixelated}
+.ic.s{width:16px;height:16px;display:inline-block;vertical-align:-3px;margin-right:4px}
+.coin{background-image:var(--i-coin)}.tooth{background-image:var(--i-tooth)}.gear{background-image:var(--i-gear)}.luck{background-image:var(--i-luck)}
+
+#hud{position:fixed;inset:0;pointer-events:none}
+#fps{position:fixed;right:calc(max(8px,env(safe-area-inset-right)) + 124px);bottom:3px;font-size:7px;color:#c9925a;pointer-events:none}
+#hud .plate{position:absolute;top:6px;width:124px;padding:2px 3px;text-align:center}
+#debt{left:max(6px,env(safe-area-inset-left))}#stat{right:max(6px,env(safe-area-inset-right))}
+.lbl{color:#c9925a;font-size:7px;line-height:2}
+.big{color:#ffd35c;font-size:21px;line-height:34px;margin:1px 0 4px}.big.m{font-size:14px}.big.l{font-size:10.5px}
+.bar{height:9px;background:#0a0604;border:2px solid #0a0604;box-shadow:0 0 0 1px #96691f;margin:0 2px 3px}
+.bar i{display:block;height:100%;background:linear-gradient(#ffe38a 0 40%,#d9962a 40%)}
+.bar.full i{background:linear-gradient(#b8ffcf 0 40%,#2fbf6a 40%);animation:plea .8s steps(2) infinite}
+.row{display:flex;justify-content:space-between;align-items:center;padding:1px 2px;font-size:10.5px}
+.pips{display:flex;gap:3px}
+.pips i{width:8px;height:8px;background:#0a0604;box-shadow:0 0 0 1px #96691f}
+.pips i.on{background:#e2632a}
+
+/* you walk by tapping what you see: a name shows on whatever you look at, and the edges turn your head */
+#set{position:fixed;left:max(8px,env(safe-area-inset-left));top:118px;width:36px;height:36px;padding:0;display:flex;align-items:center;justify-content:center;opacity:.8}#set .ic{width:16px;height:16px}
+.tag{position:fixed;left:0;top:0;font-size:10.5px;padding:1px 5px;opacity:0;pointer-events:none;transition:opacity .2s;white-space:nowrap}.tag.on{opacity:1;pointer-events:auto}.tag.fresh{animation:plea 1.1s steps(2) infinite}
+.edge{position:fixed;top:50%;margin-top:-26px;width:44px;height:60px;padding:0;border:0;border-image:none;font-size:21px;color:#ffd35c;opacity:0;pointer-events:none;transition:opacity .25s}.edge.on{opacity:.6;pointer-events:auto}
+#west{left:max(2px,env(safe-area-inset-left))}#east{right:max(2px,env(safe-area-inset-right))}
+#own{display:grid;grid-template-columns:auto auto;justify-content:center;gap:1px 12px;text-align:left}#own.two{grid-template-columns:auto auto auto auto;gap:1px 9px}#own b{font-weight:normal;color:#7dffa0}
+/* what each of the Oracle's shards gives, written under it */
+.shard{position:fixed;left:0;top:0;border:0;border-image:none;background:#0a0604d9;box-shadow:0 0 0 1px #96691f;padding:3px 5px;max-width:104px;font-size:10.5px;color:#f0d2a4;opacity:0;pointer-events:none;transition:opacity .2s;filter:none}.shard.on{opacity:1;pointer-events:auto}.shard b{display:block;font-size:14px;font-weight:normal;color:#7dffa0}.shard.up{box-shadow:0 0 0 2px #c79bff;color:#fff0d8}
+#act{position:fixed;right:max(8px,env(safe-area-inset-right));bottom:8px;display:flex;flex-direction:column;align-items:flex-end;gap:7px}
+#spin{width:112px;height:66px;font-size:21px;color:#2a1400;border-image:var(--gold) 8 fill / 12px;border-width:12px;padding:0}
+#spin .px svg{filter:drop-shadow(0 .12em 0 #fff2bc)}
+#look,#hunt,#stare,#cut,#pick,#dice,#seed,#push{font-size:10.5px;animation:plea 1.1s steps(2) infinite}
+#pay{font-size:10.5px;max-width:170px;animation:plea 1.1s steps(2) infinite}
+@keyframes plea{50%{filter:brightness(1.35)}}
+#msg{position:fixed;top:9px;left:158px;right:158px;text-align:center;font-size:14px;pointer-events:none;color:#ffe9c4}
+#win{position:fixed;top:40px;left:0;right:0;transform-origin:50% 0;text-align:center;font-size:35px;color:#ffd23d;pointer-events:none}
+#win .px svg{filter:drop-shadow(0 .08em 0 #7a2a0a) drop-shadow(0 .08em 0 #000)}
+/* the multiplier that lands once every win has been shown: slam() in game.js */
+#boom{position:fixed;inset:0;pointer-events:none;overflow:hidden;display:none}#boom>*,#bits>*{position:absolute;left:0;top:0}
+#mult{line-height:1;white-space:nowrap;will-change:transform}#mult .px{display:block}#mult .px svg{filter:drop-shadow(0 .07em 0 #4a0d04) drop-shadow(0 .07em 0 #000)}
+#rays{will-change:transform,opacity;opacity:0}#bits .ring{border:solid;border-radius:50%;box-sizing:border-box}
+#flash{position:fixed;inset:0;pointer-events:none;opacity:0}
+#win.wild{animation:wild 1.1s steps(1) infinite}@keyframes wild{0%{color:#fff8dc}20%{color:#ffd23d}40%{color:#ff7a2e}60%{color:#d070ff}80%{color:#3dffa0}}
+.panel{position:fixed;inset:0;background:#070504ee;display:none;flex-direction:column;align-items:center;justify-content:safe center;gap:10px;padding:26px 12px;text-align:center;overflow:auto;touch-action:pan-y}
+.panel::-webkit-scrollbar{display:none}
+.panel{scrollbar-width:none}
+.panel::before,.panel::after{content:"";position:fixed;left:0;right:0;height:20px;background:var(--key) repeat-x;background-size:32px 20px;image-rendering:pixelated}
+.panel::before{top:0}.panel::after{bottom:0}
+#title{background:radial-gradient(ellipse at 50% 45%,#2a150a99,#050303f5 75%)}
+#title h1{margin:0;font-size:42px;color:#f09a52;font-weight:normal}
+#title h1 .px svg{filter:drop-shadow(0 .09em 0 #8a3414) drop-shadow(0 .09em 0 #000)}
+#title p{max-width:470px;margin:6px 0}
+#best{color:#c9925a;font-size:7px}
+#card{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;width:min(290px,70%);text-align:center;display:none;padding:4px}
+body[data-view=left] #card{left:auto;right:12px;transform:none;bottom:86px;width:min(290px,45%)}body[data-view=right] #card{left:12px;transform:none;width:min(290px,45%)}
+#card h2{font-size:14px;font-weight:normal;color:var(--god,#ffd35c);margin:0;display:block}
+#card small{display:block;font-size:7px;color:#c9925a;margin:3px 0 6px}
+#prey{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;justify-items:center}
+#card #prey button{min-width:0;margin:0;padding:0;line-height:0}
+#prey img{width:44px;height:44px;image-rendering:auto}
+#card button{display:block;margin:8px auto 0;min-width:180px}
+.knob{display:flex;align-items:center;gap:10px;width:352px}.panel h2{margin:0;font-size:14px;font-weight:normal;color:#ffd35c}.knob>span:first-child{width:96px;text-align:right}.knob button{min-width:44px;height:40px}.knob .pips i{width:11px;height:16px}
+.knob button.on{color:#2a1400;border-image:var(--gold) 8 fill / 9px}.knob button.on .px svg{filter:drop-shadow(0 .12em 0 #fff2bc)}
+#shapes,#worth{display:flex;flex-wrap:wrap;justify-content:center;gap:10px 8px}#shapes>div{width:92px;font-size:7px}
+.corner{position:fixed;top:23px;right:max(10px,env(safe-area-inset-right));font-size:10.5px}
+.board{display:grid;grid-template-columns:repeat(5,12px);grid-auto-rows:12px;gap:2px;width:68px;margin:5px auto 6px;padding:4px;background:#0a0604;box-shadow:0 0 0 1px #96691f}
+.board i{background:#2f2118}.board i.on{background:#ffd23d;box-shadow:inset -2px -2px 0 #c8912e}
+.pays{display:flex;justify-content:center;align-items:center;gap:8px;color:#c9925a;line-height:2}.pays b,#worth b{font-size:10.5px;font-weight:normal;color:#ffd35c}#shapes .up,#worth .up{color:#7dffa0}.pays.lit>span:first-child{color:#ffe9c4}
+#worth{gap:6px 12px}#worth img{display:block;width:34px;height:34px;margin:0 auto 2px}.snug{display:flex;flex-direction:column;align-items:center;gap:5px}#fine{color:#c9925a;font-size:7px;max-width:560px}
+#panel{z-index:5}
 #fx{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,transparent 0,#000 75%);opacity:0}
-.dying #hud,.dying #nav,.dying #act,.dying #card{visibility:hidden}
-#black{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;font-size:30px;color:#d4231c;text-align:center}
-#rot{position:fixed;inset:0;background:#0b0807;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;font-size:20px}
+.dying #hud,.dying #set,.dying .tag,.dying .shard,.dying .edge,.dying #act,.dying #card{visibility:hidden}
+#black{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;font-size:28px;color:#e0342a;text-align:center}
+#rot{position:fixed;inset:0;background:#0b0807;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-size:14px}
 @media (orientation:portrait){#rot{display:flex}#rot.off{display:none}}
+.turned .panel{touch-action:pan-x pan-y}.turned #debt,.turned #set,.turned #west{left:max(6px,env(safe-area-inset-top))}.turned #stat,.turned #act,.turned #east{right:max(8px,env(safe-area-inset-bottom))}
 </style></head><body>
-<div id="hud"></div><div id="msg"></div><div id="win"></div>
-<div id="nav"><button data-v="window">Hades</button><button data-v="machine">Machine</button><button data-v="shop">Pillars</button><button id="inv">Relics</button></div>
-<div id="card"></div>
-<div id="act"><button id="pay">Pay Hades</button><button id="spin">SPIN</button></div>
+<div id="flash"></div><div id="boom"><canvas id="rays" width="256" height="256"></canvas><div id="mult"></div><div id="bits"></div></div>
+<div id="hud"></div><div id="fps"></div><div id="msg"></div><div id="win"></div>
+<button id="set" aria-label="Settings"><i class="ic gear"></i></button><div id="tags"></div><div id="shards"></div><button id="west" class="edge" aria-label="Look left"><span>&lt;</span></button><button id="east" class="edge" aria-label="Look right"><span>&gt;</span></button>
+<div id="card" class="plate"></div>
+<div id="act"><button id="cut" style="display:none">Scissors</button><button id="push" style="display:none">Push half</button><button id="seed" style="display:none">Eat a seed</button><button id="dice" style="display:none">Dice</button><button id="stare" style="display:none">Medusa</button><button id="hunt" style="display:none">Pick prey</button><button id="look" style="display:none">Owl Eyes</button><button id="pick" style="display:none">Pick a shard</button><button id="pay">Pay Hades</button><button id="spin">SPIN</button></div>
 <div id="fx"></div>
 <div class="panel" id="panel"></div>
 <div id="black"></div>
 <div class="panel" id="title" style="display:flex">
-<h1 style="margin:0;color:#c96a32;letter-spacing:3px">HADES' DUE</h1>
-<div style="max-width:520px;font-size:14px">You died owing money. Spin, then pay Hades at his window before the third round ends. Pay early for more teeth. Spend teeth at the pillars. Clear 15 debts and he lets you into Elysium.</div>
-<div><button id="cont">Continue</button> <button id="new">New run</button></div><div id="best" style="font-size:13px"></div></div>
+<h1>HADES' DUE</h1>
+<p>You died owing money. Spin, then pay Hades at his window before the third round ends. Pay early for more teeth. Clear 15 debts and he lets you go.</p>
+<div id="loading">Loading</div><div id="starts" style="visibility:hidden"><button id="cont">Continue</button> <button id="new">New run</button> <button id="set2">Settings</button></div><div id="best"></div></div>
 <div id="rot">Turn your phone sideways<button id="anyway">Play upright anyway</button></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="logic.js"></script>
-<script src="game.js"></script>
+<script src="ui.js"></script>
+<script src="sprites.js"></script>
+<script src="render.js"></script>
+<script src="phone.js"></script>
+<script src="sound.js"></script>
+<script src="boot.js"></script>
 </body></html>
