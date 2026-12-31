@@ -2,12 +2,17 @@
 const $=id=>document.getElementById(id);
 const INK='#17120f',CLAY='#c96a32',LIGHT='#e08a4c';
 const store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
-let S=L.newState();L.stock(S);
+const won=()=>!!store.get('hades-won');
+let S=L.newState({key:won()});L.stock(S);
 let busy=false,view='machine',picking=false;
 const fmt=n=>Math.round(n).toLocaleString('en-US');
-// the same in little space: 1.24B
-const brief=n=>{let k=0;const u=['','B','T','Q'];if(n<1e9)return fmt(n);n/=1e9;k=1;while(n>=1000&&k<3){n/=1000;k++}return(n<10?n.toFixed(2):n<100?n.toFixed(1):fmt(n))+u[k]};
+// the same in little space: from a million on 1.24M, 12.4M, 124M, then B, T and Q. Never rounded up, or you would seem to have enough
+const brief=n=>{let k=0;const u=['M','B','T','Q'],cut=(v,d)=>(Math.floor(v*10**d+1e-6)/10**d).toFixed(d);if(n<1e6)return fmt(n);n/=1e6;while(n>=1000&&k<3){n/=1000;k++}return(n<10?cut(n,2):n<100?cut(n,1):fmt(Math.floor(n)))+u[k]};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// a tap while wins are being counted hurries them along
+let rush=1;const pace=ms=>wait(ms/rush);
+// for people who get headaches from it, or a phone on a night train: hardly any shaking, no flashes
+let calmer=!!store.get('hades-calm'),showFps=!!store.get('hades-fps');
 // how fast the reels fall and the winning lines light up, picked in the settings
 const TEMPOS=[.5,.75,1];let tempo=TEMPOS.includes(store.get('hades-speed'))?store.get('hades-speed'):.5;
 // the next picture, never more than about 80 a second
@@ -78,7 +83,7 @@ const roofM=wallM.clone();roofM.color.setScalar(.35);M(tiled(new THREE.PlaneGeom
 [[-2.45,-2.12,.3,1],[2.55,-2.1,-.5,.85],[-4.85,-2.0,.8,1.15],[4.4,-2.15,2.4,.9],[-4.9,1.1,1.6,.9]].forEach(([x,z,r,k])=>{const b=P3('bones',x,0,z);b.rotation.y=r;b.scale.setScalar(k)});
 P3('pots',2.75,0,-2.15);P3('pots',-3.0,0,-1.75).rotation.y=2.6;
 // behind you: the way out, locked, and whoever tried it before
-if(GEO.door){P3('door',.5,0,5.97).rotation.y=Math.PI;const e=halo(.9,0xff8a30,.30);e.position.set(.5,1.42,5.7);W.add(e)}P3('pots',3.1,0,5.35).rotation.y=2.2;P3('bones',-1.55,0,5.35).rotation.y=3.4;P3('chain',2.35,0,5.55).rotation.y=.8;
+if(GEO.door){P3('door',.5,0,5.97).rotation.y=Math.PI;const e=halo(.9,0xff8a30,.30);e.position.set(.5,1.42,5.7);W.add(e)}P3('pots',4.45,0,5.2).rotation.y=2.6;P3('bones',-1.55,0,5.35).rotation.y=3.4;P3('chain',2.35,0,5.55).rotation.y=.8;
 [-4.1,4.1].forEach(x=>P3('beam',x,4.2,1.7));
 // wax candles: x, z and height match CANDLES in tools/room.py
 const WICKS=[[0,0,.13],[.075,.02,.085],[-.066,.03,.10],[.03,.075,.05],[-.03,-.062,.16]];
@@ -120,12 +125,10 @@ const glassy=(o,name,code,time)=>{const m=mat(o);m.envMapIntensity=1.6;m.onBefor
   void main() {`).replace('#include <emissivemap_fragment>','{float f=clamp(dot(normal,normalize(vViewPosition)),0.,1.);'+code+'}')};m.customProgramCacheKey=()=>name;return m};
 const lights=[];[-1.018,1.018].forEach(x=>{for(let i=0;i<7;i++){const b=M(ball(.0315),glassy({color:0x3c1406,emissive:0xff9a30,roughness:.08},'bulb','totalEmissiveRadiance*=.20+pow(f,4.)*2.7;totalEmissiveRadiance*=mix(vec3(1.,.5,.2),vec3(1.),f);totalEmissiveRadiance+=vec3(.55,.22,.07)*pow(1.-f,3.)*.30+vec3(1.,.82,.6)*pow(max(dot(normal,normalize(vec3(-.35,.62,.70))),0.),90.)*.9;'),x,.745+i*.205,.405,mc);b.scale.z=.7;b.userData.live=true;
  b.glow=halo(.20,0xff8424,.42);b.glow.position.set(x,.745+i*.205,.445);mc.add(b.glow);lights.push(b)}});
-// the sign: what you owe, in glowing dots, using the letters from ui.js
+// the sign: what you owe, in glowing letters
 const signT=canvas(1130,270);{const m=M(plane(1.13,.27),basic({map:signT}),0,2.437,.408,mc);m.castShadow=false;m.userData.live=true}
-function marquee(n,label){const g=signT.userData.g;px(g,'#0b0504',0,0,1130,270);const dot=(word,cx,y,s,on,glow)=>{let w=0;for(const ch of word)w+=('.,:!'.includes(ch)?4:6);let x=cx-(w-1)*s/2;
-  for(const ch of word.toUpperCase()){const r=GLYPHS[ch]||GLYPHS['?'],narrow='.,:!'.includes(ch);for(let j=0;j<7;j++){const bits=parseInt(r[j],32);for(let b=0;b<5;b++)if(bits&(16>>b)&&ch!==' '){const X=x+(b-(narrow?1:0)+.5)*s,Y=y+(j+.5)*s;g.fillStyle=glow;g.beginPath();g.arc(X,Y,s*.72,0,7);g.fill();g.fillStyle=on;g.beginPath();g.arc(X,Y,s*.43,0,7);g.fill()}}x+=(narrow?4:6)*s}};
- g.fillStyle='rgba(120,46,10,.16)';for(let y=6;y<270;y+=10)for(let x=5;x<1130;x+=10){g.beginPath();g.arc(x,y,3,0,7);g.fill()}
- dot(label,565,30,7.5,'#c8641c','rgba(200,80,10,.16)');dot(String(n),565,108,String(n).length>9?14:19,'#ffc24a','rgba(255,130,20,.20)');signT.needsUpdate=true}
+function marquee(n,label){const g=signT.userData.g;px(g,'#0b0504',0,0,1130,270);const e=g.createRadialGradient(565,150,40,565,150,560);e.addColorStop(0,'rgba(160,66,14,.36)');e.addColorStop(1,'rgba(160,66,14,0)');g.fillStyle=e;g.fillRect(0,0,1130,270);
+ g.shadowColor='#ff7a1a';g.shadowBlur=20;LETTER(g,label,565,82,80,'#e8944a');g.shadowBlur=34;LETTER(g,String(n),565,234,Math.min(230,1040/EMS(n)),'#ffcb62',{thick:.03});g.shadowBlur=0;signT.needsUpdate=true}
 // winnings lie on the tongue
 const TONGUE=(x,z)=>{const q=(z-.06)/.56;return .205+.028*Math.sin(q*3)-.575*Math.pow(Math.max(0,q-.72),1.5)+.030+.018*Math.pow(Math.abs(x)/.25,2)};
 {let k=7;const rnd=()=>(k=(k*16807)%2147483647)/2147483647,n=74,pile=new THREE.InstancedMesh(GEO.coin,SKIN.coin,n),o=new THREE.Object3D();
@@ -137,7 +140,9 @@ const LOOT=170,lootSkin=SKIN.coin.clone();lootSkin.emissive.set('#ffc766');lootS
 const loot=new THREE.InstancedMesh(GEO.coin,lootSkin,LOOT),bits=[],bitO=new THREE.Object3D();loot.count=0;loot.frustumCulled=false;loot.castShadow=false;loot.receiveShadow=true;loot.layers.enable(1);loot.userData.live=true;mc.add(loot);let lootAt=0;
 const spill=(n,power)=>{for(let i=0;i<n&&bits.length<LOOT;i++)bits.push({p:[rand(-.17,.17),.27,rand(.44,.58)],v:[rand(-.62,.62),(1.25+power*1.25)*rand(.75,1.1),rand(.25,.85)],r:[rand(0,6),rand(0,6),rand(0,6)],w:[rand(-14,14),rand(-9,9),rand(-9,9)],hop:Math.random()<.7,s:rand(1.1,1.5)})};
 const rain=(n,ms,power)=>{for(let i=0;i<n;i++)setTimeout(()=>spill(1,power*rand(.7,1)),ms*Math.pow(i/n,1.35))};
-function looting(n){const dt=Math.min(.05,(n-lootAt)/1000);lootAt=n;if(!bits.length){loot.count=0;return}for(let i=bits.length-1;i>=0;i--){const b=bits[i];b.v[1]-=5.4*dt;for(let k=0;k<3;k++){b.p[k]+=b.v[k]*dt;b.r[k]+=b.w[k]*dt}if(b.p[1]<.03&&b.v[1]<0){if(!b.hop){bits.splice(i,1);continue}b.hop=false;b.p[1]=.03;b.v[1]*=-.34;b.w=b.w.map(x=>x*.5)}}
+// a jackpot keeps pouring for as long as its sound lasts. A tap or the next spin shuts it off
+let gush=null;const pourOn=(ms,rate,power,voice)=>gush={t0:performance.now(),ms,rate,power,owed:0,voice},shutOff=()=>{if(!gush)return;if(gush.voice)gush.voice.stop(.35);gush=null;party=0;SOUND.lower(1,0)};
+function looting(n){const dt=Math.min(.05,(n-lootAt)/1000);lootAt=n;if(gush){const u=(performance.now()-gush.t0)/gush.ms;if(u>=1)gush=null;else for(gush.owed+=dt*gush.rate*(u<.12?1.5:1.15-.75*u);gush.owed>=1;gush.owed--)spill(1,gush.power*rand(.7,1))}if(!bits.length){loot.count=0;return}for(let i=bits.length-1;i>=0;i--){const b=bits[i];b.v[1]-=5.4*dt;for(let k=0;k<3;k++){b.p[k]+=b.v[k]*dt;b.r[k]+=b.w[k]*dt}if(b.p[1]<.03&&b.v[1]<0){if(!b.hop){bits.splice(i,1);continue}b.hop=false;b.p[1]=.03;b.v[1]*=-.34;b.w=b.w.map(x=>x*.5)}}
  bits.forEach((b,i)=>{bitO.position.set(...b.p);bitO.rotation.set(...b.r);bitO.scale.setScalar(b.s);bitO.updateMatrix();loot.setMatrixAt(i,bitO.matrix)});loot.count=bits.length;loot.instanceMatrix.needsUpdate=true}
 const lever=group(1.47,1.10,.15,mc);P3('machine_lever',0,0,0,lever);const orbT={value:0},orb=M(new THREE.SphereGeometry(.128,56,40),glassy({color:0x2a0302,emissive:0xffffff,roughness:.04},'orb',`vec3 q=vO*17.;q.y-=time*.35;q+=(vec3(gn(q*.6+time*.12),gn(q*.6+7.),gn(q*.6-time*.10+3.))-.5)*2.6;float s=gn(q)*.6+gn(q*2.1)*.3+gn(q*4.3)*.15;
  totalEmissiveRadiance=vec3(.10,.0025,.002)*(.35+f)+vec3(1.25,.10,.022)*(pow(clamp(dot(normal,normalize(vec3(.20,-.66,.50))),0.,1.),2.4)*.42+smoothstep(.50,.86,s)*pow(f,1.5)*.75)+vec3(.70,.07,.04)*pow(1.-f,3.2)*.40+vec3(1.,.80,.58)*(pow(max(dot(normal,normalize(vec3(-.46,.60,.66))),0.),240.)*2.6+pow(max(dot(normal,normalize(vec3(.62,.44,.62))),0.),420.)*1.2);`,orbT),0,.905,0,lever);orb.userData.live=true;
@@ -164,7 +169,7 @@ const greyed=(i,rock)=>{const n=100*TILE,c=document.createElement('canvas');c.wi
  g.putImageData(d,0,0);g.lineCap='round';[['rgba(255,248,225,.28)',1.6,1.4],['rgba(18,14,10,.85)',1.9,0]].forEach(([col,w,o])=>{g.strokeStyle=col;g.lineWidth=w*TILE;let x=(18+i*37%60)*TILE,y=0;g.beginPath();g.moveTo(x+o,y);for(let k=1;k<=7;k++){x+=(v(k,i)-.5)*30*TILE*.7;y=k*n/7;g.lineTo(x+o,y+o);if(k===3||k===5){g.lineTo(x+o+(v(i,k)-.5)*46*TILE*.6,y+o+9*TILE);g.moveTo(x+o,y+o)}}g.stroke()});
  g.fillStyle='rgba(0,0,0,.6)';g.fillRect(0,98.4*TILE,n,1.6*TILE);return c};
 const barrenT=tiles.slice(0,8).map((_,i)=>greyed(i)),stoneT=tiles.map((_,i)=>greyed(i,true)),crossT=document.createElement('canvas');crossT.width=crossT.height=100*TILE;crossOut(crossT.getContext('2d'));
-// sigils are things that happened to a symbol: plated in gold, burning, haunted by its echo, or with a tooth stuck in it
+// special tiles are things that happened to a symbol: cast in gold, ringing in blue, cut into stone, wrapped up as tribute, burning, or with a tooth stuck in it
 const ramp=stops=>{const a=new Uint8ClampedArray(1024);for(let k=0;k<256;k++){const t=k/255;let j=1;while(j<stops.length-1&&stops[j][0]<t)j++;const p=stops[j-1],q=stops[j],u=Math.max(0,Math.min(1,(t-p[0])/(q[0]-p[0])));for(let c=0;c<4;c++)a[k*4+c]=p[c+1]+(q[c+1]-p[c+1])*u}return a};
 const once=f=>{const a=[];return i=>a[i]||(a[i]=f(i))},DICE=Float32Array.from({length:4096},(_,k)=>{const a=Math.sin(k*127.1+3.7)*43758.5453;return a-Math.floor(a)}),fogAt=(x,y)=>{const a=Math.floor(x),b=Math.floor(y),r=(b&63)<<6,q=(b+1&63)<<6,l=a&63,m=a+1&63;let u=x-a,w=y-b;u*=u*(3-2*u);w*=w*(3-2*w);return(DICE[r+l]*(1-u)+DICE[r+m]*u)*(1-w)+(DICE[q+l]*(1-u)+DICE[q+m]*u)*w};
 const GOLD=ramp([[0,22,8,1,255],[.22,92,46,6,255],[.45,184,116,18,255],[.66,246,192,58,255],[.85,255,236,150,255],[1,255,255,240,255]]),FIRE=ramp([[0,60,0,0,0],[.16,120,8,0,60],[.34,214,40,2,190],[.56,255,120,10,235],[.78,255,206,70,250],[1,255,250,210,255]]),GHOST=ramp([[0,6,22,70,70],[.3,26,92,214,150],[.65,104,186,255,215],[1,226,248,255,255]]);
@@ -184,15 +189,36 @@ const charT=once(i=>{const[c,g]=sheet(),n=c.width,k=5.5*TILE,z=89*TILE;g.drawIma
   for(let y=0;y<n;y++)for(let x=0;x<n;x++){const q=y*n+x,m=fogAt(x/8,y/8+i*5),ch=Math.max(0,Math.min(1,(m-.55)*1.7+y/n*.62)),hot=Math.max(0,Math.min(1,e[q]*2.6))*(.35+.9*m)+Math.max(0,1-Math.abs(m-.62)*30)*.26,dark=1-.66*ch;p[q*4]=p[q*4]*dark+hot*255;p[q*4+1]=p[q*4+1]*dark*.90+hot*118;p[q*4+2]=p[q*4+2]*dark*.80+hot*18}g.putImageData(d,0,0);return c});
 const biteT=once(i=>{const[c,g]=sheet();g.drawImage(tiles[i],0,0);g.scale(TILE,TILE);g.lineCap='round';g.lineJoin='round';for(const[col,w,o]of[['rgba(255,236,200,.35)',1.2,.9],['rgba(10,4,2,.92)',1.7,0]]){g.strokeStyle=col;g.lineWidth=w;[[[70,66],[60,60],[55,50],[47,47]],[[73,62],[71,50],[76,42]],[[64,72],[52,74],[45,82],[36,82]],[[88,62],[93,52],[91,44]]].forEach(q=>{g.beginPath();q.forEach(([x,y],k)=>g[k?'lineTo':'moveTo'](x+o,y+o));g.stroke()})}
   const e=g.createRadialGradient(75,76,3,75,76,25);e.addColorStop(0,'rgba(90,6,4,.95)');e.addColorStop(.55,'rgba(60,4,3,.6)');e.addColorStop(1,'rgba(20,0,0,0)');g.fillStyle=e;g.fillRect(45,46,55,54);g.shadowColor='rgba(0,0,0,.95)';g.shadowBlur=5*TILE;g.shadowOffsetX=1.5*TILE;g.shadowOffsetY=3*TILE;g.drawImage(SPRITES.tooth,51,49,48,48);return c});
-function mark(g,c,x,y){const t=performance.now(),k=c.i;if(c.s==='gold')return g.drawImage(goldT(k),x,y,100,100);if(c.s==='tooth')return g.drawImage(biteT(k),x,y,100,100);g.save();g.beginPath();g.rect(x,y,100,100);g.clip();const al=g.globalAlpha;
+// a small round seal in the corner says which one it is
+const SEAL={repeat:['#0c2a66','#8fd0ff',g=>{g.lineWidth=3.1;for(const a of[.5,Math.PI+.5]){g.beginPath();g.arc(0,0,7.6,a,a+2.25);g.stroke();const e=a+2.45,x=Math.cos(e)*7.6,y=Math.sin(e)*7.6;g.save();g.translate(x,y);g.rotate(e+Math.PI/2);g.beginPath();g.moveTo(4.6,0);g.lineTo(-3.6,-5.2);g.lineTo(-3.6,5.2);g.fill();g.restore()}}],
+ carved:['#4a4238','#f7efda',g=>{g.save();g.rotate(-.7);g.fillRect(-2.2,-11,4.4,10);g.beginPath();g.moveTo(-3.6,-1);g.lineTo(3.6,-1);g.lineTo(2.7,8);g.lineTo(0,11);g.lineTo(-2.7,8);g.fill();g.restore()}],
+ tribute:['#6a1210','#ffd766',g=>{for(const[x,y]of[[-4,5],[4.2,5],[0,-1]]){g.beginPath();g.ellipse(x,y,6.2,4.4,0,0,7);g.fill();g.save();g.strokeStyle='#6a1210';g.lineWidth=1.4;g.stroke();g.restore()}}]};
+const seal=(g,kind)=>{const[bg,fg,draw]=SEAL[kind];g.save();g.translate(81,81);g.shadowColor='rgba(0,0,0,.9)';g.shadowBlur=5*TILE;g.fillStyle=bg;g.beginPath();g.arc(0,0,15.5,0,7);g.fill();g.shadowColor='transparent';g.strokeStyle=fg;g.fillStyle=fg;g.lineWidth=1.8;g.beginPath();g.arc(0,0,14.2,0,7);g.stroke();g.lineCap='round';g.lineJoin='round';draw(g);g.restore()};
+// Repeat: a bell just struck, everything around it still shivers blue
+const ringT=once(i=>{const[c,g]=sheet();g.scale(TILE,TILE);g.drawImage(bare[i],0,0,100,100);const e=g.createRadialGradient(50,50,8,50,50,72);e.addColorStop(0,'rgba(70,150,255,.52)');e.addColorStop(.6,'rgba(24,74,190,.46)');e.addColorStop(1,'rgba(6,20,80,.72)');g.fillStyle=e;g.fillRect(0,0,100,100);g.strokeStyle='#7fc4ff';for(const[r,a]of[[27,.5],[37,.4],[46.5,.3]]){g.globalAlpha=a;g.lineWidth=1.7;g.beginPath();g.arc(50,50,r,0,7);g.stroke()}g.globalAlpha=.75;g.lineWidth=2.4;g.strokeRect(2.6,2.6,94.8,94.8);g.globalAlpha=1;return c});
+// Carved: the symbol sunk into a slab of pale marble
+const slabT=once(()=>{const[c,g]=sheet(),n=c.width,d=g.createImageData(n,n);for(let y=0;y<n;y++)for(let x=0;x<n;x++){const u=x/TILE,v=y/TILE,m=fogAt(u/15,v/15)*.55+fogAt(u/4,v/4)*.3+fogAt(u*1.3,v*1.3)*.15,vein=Math.max(0,1-Math.abs(fogAt(u/19+7,v/13+3)+fogAt(u/6,v/6)*.35-.68)*22),r=Math.min(u,100-u,v,100-v),lit=u<v===u+v<100?-1:1,up=v<u&&u+v<100||u<v&&u+v<100?1:-1;let l=.70+m*.30-vein*.22;if(r<7)l*=r<1.2?.35:1+up*.20*(1-r/9);else if(r<9)l*=.60;else l*=.80;const k=(y*n+x)*4;d.data[k]=232*l;d.data[k+1]=222*l;d.data[k+2]=202*l;d.data[k+3]=255}g.putImageData(d,0,0);return c});
+const carvedT=once(i=>{const[c,g]=sheet(),im=SPRITES['s'+i],[t,h]=sheet();g.drawImage(slabT(0),0,0);g.scale(TILE,TILE);h.scale(TILE,TILE);
+  // a hollow in its shape: light on the lower right lip, shadow inside the upper left one
+  const dye=(col,dx,dy,grow)=>{h.globalCompositeOperation='source-over';h.clearRect(0,0,100,100);h.drawImage(im,10-grow+dx,9-grow+dy,80+grow*2,80+grow*2);h.globalCompositeOperation='source-in';h.fillStyle=col;h.fillRect(0,0,100,100);g.drawImage(t,0,0,100,100)};
+  dye('rgba(255,252,238,.95)',1.7,1.9,2.4);dye('rgba(40,28,18,.92)',-.8,-1,2.6);g.drawImage(im,10,9,80,80);
+  g.save();g.globalCompositeOperation='multiply';h.globalCompositeOperation='source-over';h.clearRect(0,0,100,100);h.drawImage(im,10,9,80,80);h.globalCompositeOperation='source-in';const e=h.createLinearGradient(20,15,70,80);e.addColorStop(0,'rgba(70,54,40,.85)');e.addColorStop(.4,'rgba(210,196,170,.35)');e.addColorStop(1,'rgba(255,250,235,.10)');h.fillStyle=e;h.fillRect(0,0,100,100);g.drawImage(t,0,0,100,100);g.restore();
+  g.strokeStyle='rgba(66,50,34,.65)';g.lineCap='round';g.lineWidth=1.3;for(let k=0;k<13;k++){const x=11+fogAt(k*3.7,i)*78,y=11+fogAt(k*5.1,i+9)*78;if(Math.hypot(x-50,y-50)<33)continue;g.beginPath();g.moveTo(x,y);g.lineTo(x+4.5,y+5.5);g.stroke()}
+  seal(g,'carved');return c});
+// Tribute: laid out on red cloth with a gold border, coins and all
+const tributeT=once(i=>{const[c,g]=sheet(),im=SPRITES['s'+i];g.scale(TILE,TILE);const e=g.createRadialGradient(50,42,6,50,50,74);e.addColorStop(0,'#b02a1c');e.addColorStop(.55,'#7a1510');e.addColorStop(1,'#380807');g.fillStyle=e;g.fillRect(0,0,100,100);for(let k=0;k<50;k++){g.fillStyle=k%2?'rgba(255,190,150,.05)':'rgba(0,0,0,.10)';g.fillRect(0,k*2,100,1)}
+  g.strokeStyle='#2a0504';g.lineWidth=8.5;g.strokeRect(4,4,92,92);g.strokeStyle='#e8b23c';g.lineWidth=1.6;g.strokeRect(1.6,1.6,96.8,96.8);g.strokeRect(7.6,7.6,84.8,84.8);g.lineWidth=1.5;g.beginPath();for(let k=0;k<11;k++)for(const[a,b,p]of[[8.6+k*8.3,4.6,0],[8.6+k*8.3,95.4,0],[4.6,8.6+k*8.3,1],[95.4,8.6+k*8.3,1]]){g.moveTo(a-2.2,b-1.6);g.lineTo(a+2.2,b+1.6);g.moveTo(a+2.2,b-1.6);g.lineTo(a-2.2,b+1.6)}g.stroke();
+  g.shadowColor='rgba(0,0,0,.95)';g.shadowBlur=7*TILE;g.shadowOffsetX=1.5*TILE;g.shadowOffsetY=3.5*TILE;g.drawImage(im,9,8,82,82);g.shadowColor='transparent';seal(g,'tribute');return c});
+const STILL={golden:goldT,tooth:biteT,carved:carvedT,tribute:tributeT};
+function mark(g,c,x,y){const t=performance.now(),k=c.i,still=STILL[c.s];if(still)return g.drawImage(still(k),x,y,100,100);g.save();g.beginPath();g.rect(x,y,100,100);g.clip();const al=g.globalAlpha;
   if(c.s==='ember'){g.drawImage(bare[k],x,y,100,100);const f=fireT(k),q=t/85+x+y|0;g.drawImage(f[q%FIRES],x-6,y-13,112,113);g.globalAlpha=al*.7;g.drawImage(f[(q+5)%FIRES],x-3,y-7,106,107);g.globalAlpha=al;g.drawImage(charT(k),x,y,100,100);g.globalCompositeOperation='lighter';g.globalAlpha=al*.20;g.drawImage(f[(q+8)%FIRES],x,y,100,100);g.globalAlpha=al*.5;g.drawImage(f[(q+3)%FIRES],0,70,100,27,x,y+73,100,27)}
-  else{g.drawImage(bare[k],x,y,100,100);g.fillStyle='rgba(16,64,190,.30)';g.fillRect(x,y,100,100);for(let j=0;j<3;j++){const u=(t/1900+j/3)%1,z=100*(1+u*.62);g.globalAlpha=al*Math.sin(Math.PI*Math.min(1,u*1.15))*(1-u)*1.05;g.drawImage(ghostT(k),x+50-z/2,y+50-z/2,z,z)}g.globalAlpha=al;g.drawImage(SPRITES['s'+k],x+5.5,y+4.5,89,89);g.globalAlpha=al*.55;g.drawImage(ghostT(k),x,y,100,100)}
+  else{g.drawImage(ringT(k),x,y,100,100);for(let j=0;j<2;j++){const u=(t/1700+j/2)%1,z=92*(1+u*.55);g.globalAlpha=al*Math.sin(Math.PI*Math.min(1,u*1.15))*(1-u)*.95;g.drawImage(ghostT(k),x+50-z/2,y+50-z/2,z,z)}g.globalAlpha=al;const j=Math.sin(t/45+k)*1.1*Math.max(0,Math.sin(t/850+x));g.drawImage(SPRITES['s'+k],x+5.5+j,y+4.5,89,89);g.translate(x,y);seal(g,'repeat')}
   g.restore()}
 let relicsDead=false,gazing=false,painted=null,flick=0,hot=null; // hot: the colour of the frames round winning tiles while the multiplier climbs
 // drawn ahead of time, a little at a time, while the title is up
-{const todo=[goldT,ghostT,biteT,charT,fireT].flatMap(f=>tiles.slice(0,8).map((_,i)=>()=>f(i)));(function next(){const f=todo.shift();if(f){f();setTimeout(next,40)}})()}
-// fire and echoes keep moving while the reels stand still
-const flicker=n=>{if(!busy&&painted&&n-flick>85&&view==='machine'&&painted[0].some(c=>c.s==='ember'||c.s==='echo')){flick=n;paint(...painted)}};
+{const todo=[goldT,ghostT,ringT,carvedT,tributeT,biteT,charT,fireT].flatMap(f=>tiles.slice(0,8).map((_,i)=>()=>f(i)));(function next(){const f=todo.shift();if(f){f();setTimeout(next,40)}})()}
+// fire and repeats keep moving while the reels stand still
+const flicker=n=>{if(!busy&&painted&&n-flick>85&&view==='machine'&&painted[0].some(c=>c.s==='ember'||c.s==='repeat')){flick=n;paint(...painted)}};
 // Arachne's Web: what it looks like over a tile that stays put
 const webT=(()=>{const[c,g]=sheet();g.scale(TILE,TILE);g.lineCap='round';const web=(x,y,a0,a1,n,far)=>{const p=(j,r)=>{const a=a0+(a1-a0)*j/n;return[x+Math.cos(a)*r,y+Math.sin(a)*r]};
   for(let j=0;j<=n;j++){g.beginPath();g.moveTo(x,y);g.lineTo(...p(j,far*(j%2?.94:1.06)));g.stroke()}
@@ -208,7 +234,7 @@ function paint(grid,hi,falls,move){painted=[grid,hi,falls];const stone=!relicsDe
  for(let k=0;k<20;k++){const x=k%5*100,y=(k/5|0)*100+(move&&move.by&&move.by[k]||0),c=grid[k];if(falls&&falls[k%5]&&k%5!==stone&&!webs.includes(k)||move&&move.gone&&move.gone.has(k))continue;
   g.globalAlpha=hi&&!hi.includes(k)&&(c.i!==L.MINO||!hi.length)?.35:1;
   tile(c,x,y,k%5);
-   if(c.s==='gold'&&!relicsDead&&k%5===stone&&!L.barren(S,c.i)){g.globalAlpha*=.55;g.drawImage(goldT(c.i),x,y,100,100);g.globalAlpha=hi&&!hi.includes(k)?.35:1}
+   if(c.s&&!relicsDead&&k%5===stone&&!L.barren(S,c.i)){g.globalAlpha*=.55;g.drawImage((STILL[c.s]||(c.s==='ember'?charT:ringT))(c.i),x,y,100,100);if(c.s==='repeat'){g.save();g.translate(x,y);seal(g,'repeat');g.restore()}g.globalAlpha=hi&&!hi.includes(k)?.35:1}
   if(k%5===stone&&L.barren(S,c.i))g.drawImage(crossT,x,y,100,100);if(webs.includes(k)&&!relicsDead)g.drawImage(webT,x,y,100,100);
   if(c.i===prey){g.strokeStyle='#7dffa0';g.lineWidth=5;[[12,12,1,1],[88,12,-1,1],[12,88,1,-1],[88,88,-1,-1]].forEach(([a,b,p,q])=>{g.beginPath();g.moveTo(x+a+p*17,y+b);g.lineTo(x+a,y+b);g.lineTo(x+a,y+b+q*17);g.stroke()})}
   if(hi&&hi.includes(k)){g.strokeStyle=hot||'#fff3b0';g.lineWidth=hot?9:6;g.strokeRect(x+3,y+3,94,94)}
@@ -340,7 +366,7 @@ function pearlShow(){trinkets.forEach(t=>{if(t.pearl){const k=.3+.7*(S.pearl||0)
 // what moves on the sigil relics: ripples of sound at the ear and the strings, gold dust catching the light, sparks off the steel, heat over the blade.
 // The points come from tools/relics_sigil.py, which prints them when it bakes
 const EAR=[-0.0274,0.041,0.0562],HEAP=[0.056,-0.2115,0.044],STRIKE=[0.009,-0.08,0.034],HEAT=[-0.04,-0.039,0.024],unit=plane(1,1),rippleT=canvas(128,128,g=>{const r=g.createRadialGradient(64,64,44,64,64,63);[[0,0],[.40,.10],[.74,.80],[.82,1],[.90,.45],[1,0]].forEach(([a,o])=>r.addColorStop(a,`rgba(255,255,255,${o})`));g.fillStyle=r;g.fillRect(0,0,128,128)});
-const ripples=(e,at,from,to,out,turn)=>{const r=[0,1,2].map(()=>{const o=M(unit,basic({map:rippleT,color:0x58b0ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}),...at,e);o.castShadow=false;o.rotation.y=turn;return o});return n=>{const loud=L.ringing(S)?.95:.42;r.forEach((o,i)=>{const u=(n/2700+i/3)%1;o.scale.setScalar(from+(to-from)*u);o.position.z=at[2]+out*u;o.material.opacity=Math.sin(Math.PI*u)*(1-u*.4)*loud})}};
+const ripples=(e,at,from,to,out,turn)=>{const r=[0,1,2].map(()=>{const o=M(unit,basic({map:rippleT,color:0x58b0ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}),...at,e);o.castShadow=false;o.rotation.y=turn;return o});return n=>{const loud=.55;r.forEach((o,i)=>{const u=(n/2700+i/3)%1;o.scale.setScalar(from+(to-from)*u);o.position.z=at[2]+out*u;o.material.opacity=Math.sin(Math.PI*u)*(1-u*.4)*loud})}};
 // the glass of the bottle is blown here so you can see through it: same outline and tilt as in tools/relics_more2.py
 const bottleM=glassy({color:0x1f6a60,roughness:.06,transparent:true,opacity:.30,depthWrite:false},'bottle','totalEmissiveRadiance=vec3(.05,.20,.17)*(.25+f)+vec3(.55,1.,.90)*pow(1.-f,2.6)*.85+vec3(1.,.96,.88)*pow(max(dot(normal,normalize(vec3(-.42,.50,.72))),0.),160.)*1.5;'),bottleG=new THREE.LatheGeometry([[.001,.012],[.020,.010],[.036,.004],[.046,.001],[.054,.005],[.0575,.016],[.0575,.09],[.0575,.165],[.0550,.186],[.0500,.198],[.0440,.207],[.0360,.216],[.0290,.224],[.0240,.232],[.0205,.240],[.0185,.256],[.0185,.284],[.0225,.287],[.0240,.294],[.0225,.301],[.0185,.303]].map(q=>new THREE.Vector2(...q)),48);
 const STIR={torch:e=>{const f=fire(.15,.20,0x5a0a02,0xff6a10,0xffe9a0,91,{speed:1.25,gain:1.6}),h=halo(.46,0xff7a20,.4);f.position.set(-.004,.205,.022);h.position.set(-.004,.185,.02);e.add(f,h);return n=>{h.material.opacity=.36+.07*Math.sin(n/140)+.05*Math.sin(n/61)}},
@@ -351,9 +377,24 @@ const STIR={torch:e=>{const f=fire(.15,.20,0x5a0a02,0xff6a10,0xffe9a0,91,{speed:
  tinder:e=>{const sp=GEO.relic_tinder_spark?P3('relic_tinder_spark',0,0,0,e):null,f=halo(.20,0xffc070,0),g=halo(.24,0xff5a14,.3),k=fire(.075,.17,0x0b0a0a,0x2a2725,0x474340,83,{speed:.45,gain:.75});f.position.set(...STRIKE);g.position.set(-.004,-.145,.03);k.position.set(-.03,-.065,.03);e.add(f,g,k);if(sp)sp.castShadow=false;return n=>{const t=(n+e.id*370)%1700,on=t<340&&(t/48|0)%3!==1;if(sp)sp.visible=on;f.material.opacity=t<420?(1-t/420)*.85:0;g.material.opacity=.20+.09*Math.sin(n/310)+.05*Math.sin(n/97)}},
  forge:e=>{const a=halo(.30,0xff6a1c,.4),b=halo(.15,0xffc060,.35);a.position.set(HEAT[0],HEAT[1]+.004,HEAT[2]+.01);b.position.set(HEAT[0],HEAT[1]+.004,HEAT[2]+.012);e.add(a,b);return n=>{a.material.opacity=.26+.07*Math.sin(n/420);b.material.opacity=.26+.08*Math.sin(n/260+1)}}};
 let stirring=[];const stir=n=>{stirring=stirring.filter(o=>o.e.parent);stirring.forEach(o=>o.go(n))};
+// a loose part with pictures of its own, and one that turns round a point (its place is already in the model)
+const part=(e,n)=>{const w=WAKE(n),o=P3(n,0,0,0,e);if(w){o.visible=false;w.then(()=>o.visible=true)}return o},turning_=(e,n,at)=>{const g=group(...at,e);part(g,n).position.set(-at[0],-at[1],-at[2]);return g};
+// the points and sizes come from tools/relics_more3.py: FOOT is where every relic stands
+const FOOT=-.2165,COGS=[['ga',-.014,.020,48,1],['gb',.0705,.0755,20,-1],['gc',-.0755,-.0665,21,-1],['gd',.0600,-.0580,19,-1]];
+Object.assign(STIR,{
+ cyclops:e=>{const sp=P3('relic_cyclops_spark',0,0,0,e),f=halo(.40,0x9cc8ff,0);f.position.set(0,.02,.05);e.add(f);sp.castShadow=false;return n=>{const t=(n+e.id*290)%2700,on=t<460&&(t/50|0)%3!==1;sp.visible=on;f.material.opacity=t<560?(1-t/560)*.7:0}},
+ antik:e=>{const l=COGS.map(([k,x,y,teeth,way])=>[turning_(e,'relic_antik_'+k,[x,FOOT+.168+y,0]),way*48/teeth]);return n=>l.forEach(([g,v])=>g.rotation.z=n/5200*v)},
+ steam:e=>{const at=[0,FOOT+.300,0],b=turning_(e,'relic_steam_ball',at),q=[0,1,2,3,4,5,6].map(()=>{const o=halo(.1,0xd8e4ea,0);o.material.blending=THREE.NormalBlending;e.add(o);return o}),h=halo(.30,0xff6a1c,.4);h.position.set(0,FOOT+.035,.03);e.add(h);
+  return n=>{b.rotation.x=n/300;h.material.opacity=.30+.08*Math.sin(n/160)+.04*Math.sin(n/57);q.forEach((o,i)=>{const u=(n/1500+i/7)%1,s=i%2?1:-1;o.position.set(at[0]+s*(.012+u*.05)+Math.sin(n/300+i)*.008*u,at[1]+.03+u*.16,at[2]+Math.cos(i*2.1)*.05*(.4+u));o.scale.setScalar(.035+u*.11);o.material.opacity=.26*Math.sin(Math.PI*Math.min(1,u*1.3))*(1-u)})}},
+ ixion:e=>{const at=[0,FOOT+.196,0],w=turning_(e,'relic_ixion_wheel',at),h=halo(.52,0xff6a1c,.3),f=[0,1,2,3,4,5].map(i=>{const q=fire(.075,.115,0x5a0a02,0xff6a10,0xffe08a,140+i*7,{speed:1.2,gain:1.5});e.add(q);return q});h.position.set(at[0],at[1],at[2]-.03);e.add(h);
+  return n=>{const a=n/1500;w.rotation.z=-a;h.material.opacity=.24+.05*Math.sin(n/130)+.04*Math.sin(n/53);f.forEach((q,i)=>{const b=-a+i*Math.PI/3;q.position.set(at[0]+Math.cos(b)*.136,at[1]+Math.sin(b)*.136+.045,at[2]+.024)})}},
+ beetle:e=>{const g=turning_(e,'relic_beetle_ball',[.056,FOOT+.092,0]);return n=>{g.rotation.z=-n/2600-.10*Math.sin(n/330)}},
+ // the potsherd has your most common symbol scratched in it
+ ostrakon:e=>{const l=[0,1,2,3,4,5,6,7].map(i=>{const n='relic_ostrakon_s'+i;if(!SKIN[n].isMeshStandardMaterial){GEO[n].computeVertexNormals();SKIN[n]=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.9})}const o=M(GEO[n],SKIN[n],0,0,0,e);o.castShadow=false;return o});let next=0;return n=>{if(n<next)return;next=n+500;const c=L.common(S);l.forEach((o,i)=>o.visible=i===c)}}});
+const MOVES={antik:'antik_ga',steam:'steam_ball',ixion:'ixion_wheel',beetle:'beetle_ball',cyclops:'cyclops_spark',ostrakon:'ostrakon_s0'};
 function emblem(g,p,x,y,z,sc,id){const e=group(x,y,z,p),w=WAKE('relic_'+id);e.scale.setScalar(sc||1);if(w){e.visible=false;w.then(()=>e.visible=true)}P3(GEO['relic_'+id]?'relic_'+id:'emblem'+g,0,0,0,e);if(GEO['relic_'+id+'_glow'])P3('relic_'+id+'_glow',0,0,0,e);if(id==='collar')e.heads=[1,2,3].map(k=>P3('relic_collar_lit'+k,0,0,0,e));if(id==='pearl')e.pearl=M(ball(.052),pearlM,...PEARL_AT,e);
  if(id==='rock'&&GEO.relic_rock_ball){const b=WAKE('relic_rock_ball');e.ball=P3('relic_rock_ball',0,0,0,e);if(b){e.ball.visible=false;b.then(()=>e.ball.visible=true)}e.at=0;rockAt(e,0)}
- if(id==='phoenix')e.add(ashFire.clone());if(id==='pandora')e.add(boxGlow.clone());if(id==='mirror')e.glass=group(...GLASS,e);if(STIR[id]&&GEO['relic_'+id])stirring.push({e,go:STIR[id](e)});return e}
+ if(id==='phoenix')e.add(ashFire.clone());if(id==='pandora')e.add(boxGlow.clone());if(id==='mirror')e.glass=group(...GLASS,e);if(STIR[id]&&GEO['relic_'+id]&&(!MOVES[id]||GEO['relic_'+MOVES[id]]))stirring.push({e,go:STIR[id](e)});return e}
 // Sisyphus' Rock climbs the hill with every spin: ROCK_PATH and its radius match tools/relics_cursed.py
 const ROCK_PATH=[[-.088,-.120,.042],[.080,.142,.004]],ROCK_R=.060,rockAt=(e,t)=>{const[a,b]=ROCK_PATH;e.ball.position.set(...a.map((v,i)=>v+(b[i]-v)*t));e.ball.rotation.z=-t*Math.hypot(b[0]-a[0],b[1]-a[1])/ROCK_R};
 function rolling(){trinkets.forEach(t=>{if(t.ball){const to=Math.min(1,(S.push||0)/7);t.at+=(to-t.at)*(to<t.at?.05:.035);rockAt(t,t.at)}})}
@@ -369,7 +410,8 @@ const pillars=[0,1,2,3,4].map(i=>{const a=(i-2)*.82,p=group(5.3+Math.cos(a)*.5,0
   M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q),q.length*3,.0052,5),basic({color:0x8dff34}),0,0,0,cracks)});
  p.userData={kind:'pillar',i,glow,aura,cracks,top:null,item:null};return p});
 // relics nobody can see give their textures back
-const rest=()=>REST(new Set([...S.relics,...S.shop.map(i=>i.id)].flatMap(i=>['relic_'+i,'relic_'+i+'_ball'])));
+const KIN={};for(const n in GEO){const m=/^relic_([a-z]+)(_|$)/.exec(n);if(m)(KIN[m[1]]=KIN[m[1]]||[]).push(n)}
+const rest=()=>REST(new Set([...S.relics,...S.spare,...S.shop.map(i=>i.id)].flatMap(i=>KIN[i]||[])));
 // where a relic floats so that its foot just clears the pillar
 const PTOP=(GEO.pillar.computeBoundingBox(),GEO.pillar.boundingBox.max.y),floor=id=>{const g=GEO['relic_'+id];if(!g)return 1.5;if(!g.boundingBox)g.computeBoundingBox();return PTOP+.022-2.1*g.boundingBox.min.y};
 function dressShop(){S.shop.forEach((it,i)=>{const u=pillars[i].userData;if(u.top)pillars[i].remove(u.top);if(u.deco)pillars[i].remove(u.deco);
@@ -378,24 +420,24 @@ function dressShop(){S.shop.forEach((it,i)=>{const u=pillars[i].userData;if(u.to
  u.deco=group(0,0,0,pillars[i]);emblem(it.god,u.deco,0,.650,.246,.58);
  u.y=r?floor(r.id):0;u.top=r?emblem(r.g,pillars[i],0,u.y,0,GEO['relic_'+r.id]?2.1:1.5,r.id):null;if(r&&r.id==='fullmoon'){const q=halo(.62,0xa4d6ff,.6);q.position.set(0,.045,-.06);u.top.add(q);M(plane(.3,.3),shopSheen,0,.045,.14,u.top)}
  if(window.PHONE&&u.top)u.top.traverse(o=>o.receiveShadow=false)}); // they turn, and phones do not redraw their shadows
- lid.visible=S.refreshed;rest()}
+ lid.visible=false;rest()}
 
 // ---------- relics on the machine ----------
 const SPOTS=[[-.98,2.485,.24],[.98,2.485,.24],[-1.56,1.935,.21],[1.94,1.935,.21],[-1.56,1.435,.21],[1.94,1.435,.21],[-1.56,.935,.21],[1.94,.935,.21],[-2.03,1.935,.21],[-2.03,1.435,.21],[-1.36,.365,.42],[1.42,.365,.46]];
 let trinkets=[],bolt=null; // bolt: the padlock where your next relic could go
 // relics with a flat foot stand on an iron shelf clamped to the rack, the others hang from its hooks
-const STANDS=new Set('sandal thief vine drunk warhelm spear drum trophy shell tide whirl kraken jar thunder chain eagle wrath candle scrown midas medusa pandora rock mirror heel thread phoenix scissors feather loom grip charon lantern fullmoon collar pearl nymph siren dust jaw tinder forge dice scale mask thyrsus scroll web snare hind hammer notch chest bottle cloud wreath pome ledger horn branch torch hydra'.split(' ')),RACK=new Set([2,3,4,5,6,7,8,9]);let shelves=[];
+const STANDS=new Set('sandal thief vine drunk warhelm spear drum trophy shell tide whirl kraken jar thunder chain eagle wrath candle scrown midas medusa pandora rock mirror heel thread phoenix scissors feather loom grip charon lantern fullmoon collar pearl nymph siren dust jaw tinder forge dice scale mask thyrsus scroll web snare hind hammer notch chest bottle cloud wreath pome ledger horn branch torch hydra clapper gboots hides fruit tambour ggrapes jars nest whistle gowl oil bowrack lyre gbow timber armour trumpet ghelm ingots creel bell gtrident salt cyclops gong gbolt marble bonerack chimes gfork ore find nepenthe spill star vase ostrakon necklace cadmus blood antik steam ixion beetle key necro chisel'.split(' ')),RACK=new Set([2,3,4,5,6,7,8,9]);let shelves=[];
 function shelve(e,i,id){if(!RACK.has(i%12)||!STANDS.has(id)||!GEO.shelf||!GEO['relic_'+id])return false;const g=GEO['relic_'+id];if(!g.boundingBox)g.computeBoundingBox();const y=SPOTS[i%12][1]-.203,k=id==='collar'?1.06:.94;e.scale.multiplyScalar(k);e.position.y=y+.0005-g.boundingBox.min.y*e.scale.y;shelves.push(P3('shelf',SPOTS[i%12][0],y,SPOTS[i%12][2],mc));return true}
 function dressMachine(){trinkets.concat(shelves).forEach(t=>mc.remove(t));shelves=[];trinkets=S.relics.map((id,i)=>{const p=SPOTS[i%12],e=emblem(L.RELICS[id].g,mc,p[0],p[1],p[2],1,id);e.userData={kind:'relic',k:i};const up=shelve(e,i,id);if(id==='fullmoon')hangMoon(e);if(id==='collar'&&!up){e.position.y+=.13;e.position.z+=.1;e.scale.setScalar(1.3)}if(id==='pearl'&&!up){e.position.y+=.11;e.position.z+=.19;e.rotation.x=.25}if(id==='drum')M(plane(.18,.18),drumFace,-.0343,0,.0971,e).rotation.y=-.34;if(id===S.asleep){stirring=stirring.filter(o=>o.e!==e);e.traverse(o=>{if(!o.isMesh)return o.isSprite&&(o.visible=false);if(o.material.isMeshStandardMaterial){o.material=o.material.clone();o.material.color.setScalar(.16);o.material.emissiveIntensity=0}else o.visible=false})}return e});crown.visible=!S.relics.includes('scrown');
  if(bolt)mc.remove(bolt);bolt=null;if(S.slots<12&&GEO.slot_lock){const p=SPOTS[S.slots];bolt=group(p[0],p[1],p[2],mc);const o=P3('slot_lock',0,0,0,bolt);if(RACK.has(S.slots)){o.scale.setScalar(.94);if(GEO.shelf)P3('shelf',0,-.203,0,bolt)}}
  // further back once the two low places are in use
- [['left',-1.25],['right',1.6]].forEach(([k,x])=>VIEWS[k].p=S.slots<10?[x,1.72,.95]:[x,1.45,1.36]);moonPhase();drumShow();pearlShow();dogsShow();mirrorShow();rest()}
+ [['left',-1.25],['right',1.6]].forEach(([k,x])=>VIEWS[k].p=S.slots<10?[x,1.72,.95]:[x,1.45,1.36]);moonPhase();drumShow();pearlShow();dogsShow();mirrorShow();stowShow();rest()}
 // Cerberus Collar: one collar lights up for each head that has eaten
 function dogsShow(){trinkets.forEach(t=>{if(t.heads)t.heads.forEach((m,k)=>m.visible=k<(+S.collarUsed||0))})}
 // War Drum: the next win's multiplier painted on the skin, beating faster as it grows
 const drumT=canvas(256,256),drumFace=basic({map:drumT,transparent:true,depthWrite:false});let nextBeat=0,beatAt=-9e9;
-function drumShow(){const g=drumT.userData.g,n=L.drumBeat(S),word='x'+n,px_=word.length>2?11:15,w=word.length*6-1;g.clearRect(0,0,256,256);
- [[n>1?'rgba(60,8,4,.8)':'rgba(40,20,10,.5)',5],[n>1?'#a5130a':'#4e2a16',0]].forEach(([c,o])=>{g.fillStyle=c;[...word.toUpperCase()].forEach((ch,i)=>{const r=GLYPHS[ch];for(let j=0;j<7;j++){const bits=parseInt(r[j],32);for(let b=0;b<5;b++)if(bits&(16>>b))g.fillRect(128+(i*6+b-w/2)*px_+o,128+(j-3.5)*px_+o,px_+.5,px_+.5)}})});drumT.needsUpdate=true}
+function drumShow(){const g=drumT.userData.g,n=L.drumBeat(S),word='×'+n,size=Math.min(168,176/EMS(word));g.clearRect(0,0,256,256);
+ [[n>1?'rgba(60,8,4,.8)':'rgba(40,20,10,.5)',5],[n>1?'#a5130a':'#4e2a16',0]].forEach(([c,o])=>LETTER(g,word,128+o,128+size*.26+o,size,c,{thick:.05}));drumT.needsUpdate=true}
 function drumming(n){const d=trinkets.find(t=>S.relics[t.userData.k]==='drum');if(!d)return;const k=L.drumBeat(S)-1;
  if(k>0&&!busy&&view==='machine'&&n>nextBeat){nextBeat=n+Math.max(260,1300-k*150);beatAt=n;sfx('beat',{v:Math.min(1.3,.6+k*.12),pan:.3})}
  d.scale.setScalar(1+Math.max(0,1-(n-beatAt)/180)*.14)}
@@ -414,10 +456,10 @@ SKIN.oracle_table.normalScale.set(.4,-.4);const sibAura=halo(1.5,0x7a4cff,.16);s
 // the slope of her table: x along it, s up from its foot, h above it. Same numbers as SLOPE and bow() in tools/oracle.py
 const onSlope=(x,s,h)=>[x,.762+.530*s+.848*h,.92-.848*s+.530*h],LEAN=-1.012,bowed=(x,y)=>-(x*x)/.62-(y*y)/1.3;
 let chosen=-1,laid=null,flare=0;
-const shards=[-.41,0,.41].map((x,k)=>{const g=group(0,0,0,sib),t=canvas(256,256),d=new THREE.PlaneGeometry(.18,.18,14,14),p=d.attributes.position;P3('shard'+k,0,0,0,g);for(let i=0;i<p.count;i++)p.setZ(i,bowed(p.getX(i),p.getY(i)-.003)+.0019);d.computeVertexNormals();
+const SPREAD={4:[-.505,-.168,.168,.505],3:[-.41,0,.41],2:[-.22,.22],1:[0]},shards=[-.41,0,.41,.505].map((x,k)=>{const shape='shard'+k%3;const g=group(0,0,0,sib),t=canvas(256,256),d=new THREE.PlaneGeometry(.18,.18,14,14),p=d.attributes.position;{const o=P3(shape,0,0,0,g);if(k===3)o.rotation.z=2.6}for(let i=0;i<p.count;i++)p.setZ(i,bowed(p.getX(i),p.getY(i)-.003)+.0019);d.computeVertexNormals();
  M(d,mat({map:t,transparent:true,depthWrite:false,roughness:.32,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),0,-.003,0,g).castShadow=false;
- const e=M(plane(.62,.62),basic({map:haloT,color:0x9a62ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}),...onSlope(x,.29,.003),sib);e.castShadow=false;e.rotation.x=LEAN;g.visible=e.visible=false;GEO['shard'+k].computeBoundingBox();
- const b=document.createElement('button');b.className='shard';b.tabIndex=-1;b.onclick=()=>choose(k);$('shards').appendChild(b);return{g,t,e,b,x,rest:-GEO['shard'+k].boundingBox.min.z*.86,turn:[.05,-.03,-.06][k],from:0,out:0,rise:0,rung:false}});
+ const e=M(plane(.62,.62),basic({map:haloT,color:0x9a62ff,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,fog:false,opacity:0}),...onSlope(x,.29,.003),sib);e.castShadow=false;e.rotation.x=LEAN;g.visible=e.visible=false;GEO[shape].computeBoundingBox();
+ const b=document.createElement('button');b.className='shard';b.tabIndex=-1;b.onclick=()=>choose(k);$('shards').appendChild(b);return{g,t,e,b,x,size:1,rest:-GEO[shape].boundingBox.min.z*.86,turn:[.05,-.03,-.06,.04][k],from:0,out:0,rise:0,rung:false}});
 // what a shard gives you, painted the old way: black figures, their details scratched back to the clay, a little worn
 const figure=once(key=>{const n=256,c=document.createElement('canvas');c.width=c.height=n;const g=c.getContext('2d');g.drawImage(SPRITES[key],14,14,228,228);const d=g.getImageData(0,0,n,n),p=d.data,l=new Float32Array(n*n);for(let k=0;k<n*n;k++)l[k]=(p[k*4]*.3+p[k*4+1]*.59+p[k*4+2]*.11)/255*(p[k*4+3]/255);
   const soft=(a,r)=>{const run=(a,dx,dy)=>{const o=new Float32Array(n*n);for(let i=0;i<n;i++){let s=0;const q=j=>a[(dx?i*n+j:j*n+i)];for(let j=-r;j<n;j++){if(j+r<n)s+=q(j+r);if(j-r-1>=0)s-=q(j-r-1);if(j>=0)o[dx?i*n+j:j*n+i]=s/(2*r+1)}}return o};return run(run(a,1,0),0,1)},fine=soft(l,1),wide=soft(l,7);
@@ -428,78 +470,102 @@ function paintShard(u,id){const g=u.t.userData.g;g.clearRect(0,0,256,256);if(id=
   g.globalCompositeOperation='destination-out';for(let k=0;k<260;k++){const x=fogAt(k*1.7,3)*340-42,y=fogAt(k*2.3,9)*340-42;g.globalAlpha=.5;g.fillRect(x,y,1+k%4,1+k%3)}g.globalAlpha=1;g.globalCompositeOperation='source-over'}
  u.t.needsUpdate=true;u.b.innerHTML=`${L.shardName(id).replace(' lines','')}<b>${L.shardGain(id)}</b>`;u.b.setAttribute('aria-label',L.shardText(id))}
 // one by one they slide out of her sleeves
-function layOut(){if(!S.offer||laid===S.offer)return;laid=S.offer;chosen=-1;const now=performance.now();shards.forEach((u,k)=>{paintShard(u,S.offer[k]);Object.assign(u,{from:now+k*230,out:0,rise:0,rung:false})})}
+function layOut(){if(!S.offer||laid===S.offer)return;laid=S.offer;chosen=-1;const now=performance.now(),n=S.offer.length;shards.forEach((u,k)=>{Object.assign(u,{from:k<n?now+k*230:0,out:0,rise:0,rung:false});if(k<n){u.x=SPREAD[n][k];u.size=n>3?.84:1;u.e.position.set(...onSlope(u.x,.29,.003));paintShard(u,S.offer[k])}})}
+const allOut=()=>performance.now()>Math.max(...shards.map(u=>u.from))+300;
 const sweepUp=()=>{laid=null;chosen=-1;shards.forEach(u=>{u.g.visible=u.e.visible=false;u.from=u.out=0})};
 // her knucklebones: one for every point of luck
 let tossed=[];function bonesShow(){const n=Math.min(12,L.luckOf(S));if(n===tossed.length)return;tossed.forEach(o=>sib.remove(o));tossed=Array.from({length:n},(_,i)=>{const o=P3('knuckle',(i%2?-1:1)*(.679+.008*Math.sin(i*5)),.768,.925-(i>>1)*.079,sib);o.rotation.set(Math.PI/2+(i%3?0:.5),0,i*2.4);return o})}
-function choose(k){if(busy||view!=='oracle'||!S.offer||laid!==S.offer||performance.now()<shards[2].from+300)return;audio();if(chosen===k)return takeShard();chosen=k;sfx('lift',{pan:shards[k].x*.8});buzz(10);say(L.shardNews(S,S.offer[k]),1e7);hud()}
-async function takeShard(){const k=chosen;if(busy||k<0||!S.offer)return;const id=L.take(S,k);if(!id)return;busy=true;save();hud();sfx('omen');if(id==='luck')sfx('bones',{when:.3});buzz([15,40,60]);say(`Yours: ${L.shardText(id)}.`);flare=1;const now=performance.now();shards.forEach((u,i)=>u.out=now+(i===k?120:0));await wait(1250);
+function choose(k){if(busy||view!=='oracle'||!S.offer||laid!==S.offer||!allOut())return;audio();if(chosen===k)return takeShard();chosen=k;sfx('lift',{pan:shards[k].x*.8});buzz(10);say(L.shardNews(S,S.offer[k]),1e7);hud()}
+async function tossShards(){if(busy||view!=='oracle'||!L.canToss(S)||!allOut())return;audio();const now=performance.now();chosen=-1;L.toss(S);busy=true;save();hud();sfx('teeth');sfx('omen',{when:.25,v:.7});say('She sweeps them away and reaches for others.',3000);shards.forEach((u,k)=>{if(u.from)u.out=now+k*70});await wait(620);sweepUp();busy=false;layOut();hud()}
+async function takeShard(){const k=chosen;if(busy||k<0||!S.offer)return;const id=L.take(S,k);if(!id)return;busy=true;save();hud();sfx('omen');if(id==='luck')sfx('bones',{when:.3});buzz([15,40,60]);say(`Yours: ${L.shardText(id)}.`,3000);flare=1;const now=performance.now();shards.forEach((u,i)=>{if(u.from)u.out=now+(i===k?120:0)});await wait(1250);
  sweepUp();bonesShow();busy=false;if(S.offer){layOut();say('One more. Pick again.');return hud()}go('machine')}
 // every frame: sliding in, rising when picked, flying to you or back to her
 const atS=new THREE.Vector3();function oracling(n,ease){const now=performance.now();shards.forEach((u,k)=>{const f=u.from?Math.min(1,Math.max(0,(now-u.from)/430)):0,q=u.out?Math.min(1,Math.max(0,(now-u.out)/(k===chosen?620:380))):0;u.g.visible=f>0&&q<1;u.e.visible=u.g.visible&&u.rise>.01;if(!u.g.visible)return;
   if(f>.8&&!u.rung){u.rung=true;sfx('shard',{pan:u.x*.8})}const to=chosen===k?1:0;u.rise+=(to-u.rise)*ease(.17);if(Math.abs(to-u.rise)<.002)u.rise=to;
-  const e=1-Math.pow(1-f,3),b=k===chosen?0:q*q*(3-2*q),r=u.rise,z=e*(1-b);u.g.position.set(...onSlope(u.x*z,.60-.312*z,u.rest+Math.sin(z*Math.PI)*.045+r*(.085+Math.sin(n/420)*.006)));u.g.rotation.set(LEAN+r*.34,0,(u.turn+(1-z)*(k-1||.6)*1.3)*(1-r));let s=.35+.65*Math.min(1,z*1.6);
+  const e=1-Math.pow(1-f,3),b=k===chosen?0:q*q*(3-2*q),r=u.rise,z=e*(1-b);u.g.position.set(...onSlope(u.x*z,.60-.312*z,u.rest+Math.sin(z*Math.PI)*.045+r*(.085+Math.sin(n/420)*.006)));u.g.rotation.set(LEAN+r*.34,0,(u.turn+(1-z)*(k-1||.6)*1.3)*(1-r));let s=(.35+.65*Math.min(1,z*1.6))*u.size;
   if(k===chosen&&q>0){const m=q*q;atS.set(ORA[0]+oraF[0]*1.72,1.42,ORA[1]+oraF[1]*1.72);sib.worldToLocal(atS);u.g.position.lerp(atS,m);s*=1-m*.75}u.g.scale.setScalar(s);u.e.material.opacity=r*(.55+.10*Math.sin(n/260))*(1-q)});
  flare*=1-ease(.03);SKIN.oracle_gear__glow.color.setScalar((view==='oracle'?1.25+.25*Math.sin(n/700):1)+flare*2.2);sibAura.material.opacity=.13+.03*Math.sin(n/900)+flare*.5;
- const show=view==='oracle'&&!busy&&laid&&laid===S.offer&&now>shards[2].from+300&&!up('panel','flex');shards.forEach((u,k)=>{if(show){atS.set(...onSlope(u.x,.055,.02));sib.localToWorld(atS);const p=seen(atS.x,atS.y,atS.z),t=`translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-38%)`;if(t!==u.at)u.b.style.transform=u.at=t}if(u.on!==show){u.on=show;u.b.classList.toggle('on',!!show)}const p=chosen===k;if(u.up!==p){u.up=p;u.b.classList.toggle('up',p)}})}
+ const all=view==='oracle'&&!busy&&laid&&laid===S.offer&&allOut()&&!up('panel','flex');shards.forEach((u,k)=>{const show=all&&u.from>0;if(show){atS.set(...onSlope(u.x,.055,.02));sib.localToWorld(atS);const p=seen(atS.x,atS.y,atS.z),t=`translate(${Math.round(p.x)}px,${Math.round(p.y)}px) translate(-50%,-38%)`;if(t!==u.at)u.b.style.transform=u.at=t}if(u.on!==show){u.on=show;u.b.classList.toggle('on',!!show)}const p=chosen===k;if(u.up!==p){u.up=p;u.b.classList.toggle('up',p)}})}
 // the shard under your finger
-function nearShard(p){const h=RENDER.size()[1];let best=-1,d=h*.2;shards.forEach((u,k)=>{atS.set(0,0,0);u.g.localToWorld(atS);const q=seen(atS.x,atS.y,atS.z),e=Math.hypot(q.x-p.x,q.y-p.y);if(e<d){d=e;best=k}});return best}
+function nearShard(p){const h=RENDER.size()[1];let best=-1,d=h*.2;shards.forEach((u,k)=>{if(!u.from)return;atS.set(0,0,0);u.g.localToWorld(atS);const q=seen(atS.x,atS.y,atS.z),e=Math.hypot(q.x-p.x,q.y-p.y);if(e<d){d=e;best=k}});return best}
 // nothing to pick: what she gave you so far
-function showOracle(){const own=Object.entries(S.shards||{}).filter(q=>q[1]>0);card(`<h2 style="--god:#c79bff">The Oracle</h2>`+(own.length?`<small>Your shards</small><div id="own" class="${own.length>5?'two':''}">${own.map(([id,n])=>`<span>${L.shardName(id).replace(' lines','')}</span><b>${L.shardGain(id,n)}</b>`).join('')}</div>`:'<div>Pay a debt and she lays out three shards. You keep one for the whole run.</div>'))}
-function toOracle(){go('oracle');sfx('oracle');if(S.offer){setTimeout(()=>{if(view==='oracle'&&S.offer&&!busy){layOut();say('Pick a shard to keep.',6000)}},750)}else setTimeout(()=>{if(view==='oracle'&&!busy&&!S.offer)showOracle()},750)}
+function showOracle(){const own=Object.entries(S.shards||{}).filter(q=>q[1]>0);card(`<h2 style="--god:#c79bff">The Oracle</h2>`+(own.length?`<small>Your shards so far</small><div id="own" class="${own.length>5?'two':''}">${own.map(([id,n])=>`<span>${L.shardName(id).replace(' lines','')}</span><b>${L.shardGain(id,n)}</b>`).join('')}</div>`:'<div>Pay a debt and she lays out three shards. You keep one for the whole run.</div>'))}
+function toOracle(){go('oracle');sfx('oracle');if(S.offer){setTimeout(()=>{if(view==='oracle'&&S.offer&&!busy){layOut();say(S.keep>1?`Pick ${S.keep} shards to keep, one by one.`:'Pick a shard to keep.',6000)}},750)}else setTimeout(()=>{if(view==='oracle'&&!busy&&!S.offer)showOracle()},750)}
+
+// ---------- the storage jar (tools/places.py): right of the machine. Up to three relics lie in its straw and do nothing ----------
+const JAR=[2.62,-.62],STRAW=.955,pithos=group(JAR[0],0,JAR[1]);if(GEO.storage){P3('storage',0,0,0,pithos);pithos.rotation.y=-.75}
+let stowed=[];function stowShow(){stowed.forEach(o=>pithos.remove(o));stowed=S.spare.map((id,i)=>{const a=[-.55,2.35,.95][i],e=emblem(L.RELICS[id].g,pithos,Math.sin(a)*.128,STRAW,Math.cos(a)*.132,.64,id),g=GEO['relic_'+id];if(g){if(!g.boundingBox)g.computeBoundingBox();e.position.y=STRAW-g.boundingBox.min.y*.64-.03}e.rotation.set(Math.cos(a)*.22,a*.35,-Math.sin(a)*.22);return e})}
+// ---------- the Great Scroll (tools/places.py): behind you on the right. Every relic there is, and what it does ----------
+const DESK=[2.45,4.05,-2.55],desk=group(DESK[0],0,DESK[1]);desk.rotation.y=DESK[2];if(GEO.lectern){P3('lectern',0,0,0,desk);if(GEO.lectern_paper)P3('lectern_paper',0,0,0,desk);const g=group(.50,1.02,.02,desk),q=fire(.030,.062,0x7a2204,0xff8a1c,0xfff0b8,177,{gain:3.2,speed:.8}),e=halo(.6,0xff8a30,.26);q.userData.face=true;g.userData.turn=DESK[2];g.add(q,e);candles.push(g)}
+const deskF=[Math.sin(DESK[2]),Math.cos(DESK[2])],facing=(p,x,z)=>Math.atan2(p[0]-x,p[2]-z),JARP=[1.72,1.86,.42];
 
 // ---------- camera ----------
 // left and right are the relic racks, lines is the marble slab. HOME says whose lamps light a place
 const SLAB=[-2.25,-.55,.697];if(GEO.stele)P3('stele',SLAB[0],0,SLAB[1]).rotation.y=SLAB[2];
-const VIEWS={machine:{p:[0,1.58,2.14],yaw:0,pitch:-.038},window:{p:[-3.5,1.92,-.6],yaw:Math.PI/2,pitch:-.032},shop:{p:[2.3,1.9,SHOPZ],yaw:-Math.PI/2,pitch:-.135},
- left:{p:[-1.25,1.72,.95],yaw:0,pitch:-.03},right:{p:[1.6,1.72,.95],yaw:0,pitch:-.03},lines:{p:[SLAB[0]+Math.sin(SLAB[2])*1.12,1.0,SLAB[1]+Math.cos(SLAB[2])*1.12],yaw:SLAB[2],pitch:-.36},oracle:{p:[ORA[0]+oraF[0]*1.70,1.60,ORA[1]+oraF[1]*1.70],yaw:ORA[2],pitch:-.38}},HOME={oracle:'machine',machine:'machine',left:'machine',right:'machine',lines:'machine',window:'window',shop:'shop'};
+const VIEWS={machine:{p:[0,1.54,1.56],yaw:0,pitch:-.044},window:{p:[-3.5,1.92,-.6],yaw:Math.PI/2,pitch:-.032},shop:{p:[2.3,1.9,SHOPZ],yaw:-Math.PI/2,pitch:-.135},
+ left:{p:[-1.25,1.72,.95],yaw:0,pitch:-.03},right:{p:[1.6,1.72,.95],yaw:0,pitch:-.03},lines:{p:[SLAB[0]+Math.sin(SLAB[2])*1.12,1.0,SLAB[1]+Math.cos(SLAB[2])*1.12],yaw:SLAB[2],pitch:-.36},oracle:{p:[ORA[0]+oraF[0]*1.70,1.60,ORA[1]+oraF[1]*1.70],yaw:ORA[2],pitch:-.38},jar:{p:JARP,yaw:facing(JARP,...JAR),pitch:-.62},scroll:{p:[DESK[0]+deskF[0]*1.12,1.74,DESK[1]+deskF[1]*1.12],yaw:DESK[2],pitch:-.52}},HOME={oracle:'machine',jar:'machine',scroll:'machine',machine:'machine',left:'machine',right:'machine',lines:'machine',window:'window',shop:'shop'};
 let lean=null; // where you lean in to look at one relic, until its card closes
 const leanTo=t=>{if(!atRack())return;const p=t.position,d=view==='left'?1:-1;lean=[p.x+d*.36,p.y+.03,p.z-1.2+1.02];look.yaw=look.pitch=0};
 const look={yaw:0,pitch:0},been=new Set(store.get('hades-been')||[]);
-function go(v){if(v!==view)[0,.27,.52].forEach((t,i)=>sfx('step',{when:t,v:1-i*.15,pan:i%2?.15:-.15}));view=v;lean=null;document.body.dataset.view=v;picking=false;look.yaw=look.pitch=0;$('card').style.display='none';if(v!=='machine')$('win').textContent='';if(chosen>=0){chosen=-1;say('')}const to=v==='left'?[-1.35,2.5,.75]:v==='right'?[1.5,2.5,.75]:v==='oracle'?[ORA[0]+oraF[0]*1.95+oraF[1]*.6,2.55,ORA[1]+oraF[1]*1.95-oraF[0]*.6]:[0,2.75,.45];if(lamp.position.x!==to[0]){lamp.position.set(...to);lamp.userData.stale=true}hud()} // the lamp comes along to the racks and to the Oracle
+function go(v){if(v!==view)[0,.27,.52].forEach((t,i)=>sfx('step',{when:t,v:1-i*.15,pan:i%2?.15:-.15}));view=v;lean=null;document.body.dataset.view=v;picking=false;look.yaw=look.pitch=0;$('card').style.display='none';if(v!=='scroll')$('scroll').style.display='none';if(v!=='machine')noWin();if(chosen>=0){chosen=-1;say('')}const to=v==='left'?[-1.35,2.5,.75]:v==='right'?[1.5,2.5,.75]:v==='oracle'?[ORA[0]+oraF[0]*1.95+oraF[1]*.6,2.55,ORA[1]+oraF[1]*1.95-oraF[0]*.6]:v==='jar'?[1.7,2.5,.5]:v==='scroll'?[DESK[0]+deskF[0]*1.5,2.6,DESK[1]+deskF[1]*1.5]:[0,2.75,.45];if(lamp.position.x!==to[0]){lamp.position.set(...to);lamp.userData.stale=true}hud()} // the lamp comes along to the racks and to the Oracle
 // walking over because you tapped it
 function visit(v){if(busy)return;audio();if(v==='oracle')toOracle();else go(v);const fresh=!been.has(v);been.add(v);store.set('hades-been',[...been]);
  if(v==='left'||v==='right')say(S.relics.length?`Relics: ${S.relics.length} of ${S.slots}. Tap one.`:'No relics yet. The pillars sell them.');else if(v==='shop'&&fresh)say('Tap a pillar to see its relic.');else if(v==='window'&&fresh)say('Tap him when you can pay.');
- if(v==='lines')setTimeout(()=>{if(view==='lines'&&!busy)openLines()},750)}
+ if(v==='lines')setTimeout(()=>{if(view==='lines'&&!busy)openLines()},750);if(v==='scroll'){sfx('scroll',{when:.45});setTimeout(()=>{if(view==='scroll'&&!busy)openScroll()},850)}if(v==='jar')setTimeout(()=>{if(view==='jar'&&!busy)showStore()},700)}
 C.position.set(...VIEWS.machine.p);
 let down=null;
 R.domElement.addEventListener('pointerdown',e=>{audio();const p=RENDER.at(e);down={x:p.x,y:p.y,lx:p.x,ly:p.y}});
 addEventListener('pointermove',e=>{if(!down)return;const p=RENDER.at(e);look.yaw+=(p.x-down.lx)*.004;look.pitch=Math.max(-.6,Math.min(.6,look.pitch+(p.y-down.ly)*.003));down.lx=p.x;down.ly=p.y});
 const ray=new THREE.Raycaster();
 // what can be tapped: unseen boxes round every place, so a tap never has to search a detailed model
-const PLACES=[['window',-5.3,1.75,-.6,.9,2.5,2.5],['shop',5.5,1.2,.6+SHOPZ,1.3,2.4,6.2],['machine',0,1.4,-1.12,2.9,2.8,1],['left',-1.8,1.5,-.97,.8,1.75,.5],['right',1.94,1.5,-.97,.6,1.75,.5],['lines',SLAB[0],.52,SLAB[1],.74,1.06,.74],['oracle',-2.95,.9,4.05,1.6,1.8,1.7]].map(([to,x,y,z,a,b,c])=>{const o=new THREE.Mesh(box(a,b,c),basic({color:0}));o.position.set(x,y,z);o.visible=false;o.userData.to=to;W.add(o);return o});
+const PLACES=[['window',-5.3,1.75,-.6,.9,2.5,2.5],['shop',5.5,1.2,.6+SHOPZ,1.3,2.4,6.2],['machine',0,1.4,-1.12,2.9,2.8,1],['left',-1.8,1.5,-.97,.8,1.75,.5],['right',1.94,1.5,-.97,.6,1.75,.5],['lines',SLAB[0],.52,SLAB[1],.74,1.06,.74],['oracle',-2.95,.9,4.05,1.6,1.8,1.7],['jar',JAR[0],.5,JAR[1],.8,1.15,.8],['scroll',DESK[0],1,DESK[1],1.3,1.9,1.2]].map(([to,x,y,z,a,b,c])=>{const o=new THREE.Mesh(box(a,b,c),basic({color:0}));o.position.set(x,y,z);o.visible=false;o.userData.to=to;W.add(o);return o});
 const spot=new THREE.Vector3(),seen=(x,y,z)=>{const[w,h]=RENDER.size();spot.set(x,y,z).project(C);return{x:(spot.x+1)/2*w,y:(1-spot.y)/2*h,front:spot.z<1}};
 // the relic or padlock closest to your finger
 function closest(p,reach){let best=null;[...trinkets,...(bolt?[bolt]:[])].forEach(t=>{const q=seen(t.position.x,t.position.y,t.position.z-1.2),d=Math.hypot(q.x-p.x,q.y-p.y);if(q.front&&d<reach){reach=d;best=t}});return best}
 const aim=p=>{const[vw,vh]=RENDER.size();ray.setFromCamera({x:p.x/vw*2-1,y:-p.y/vh*2+1},C)},atRack=()=>view==='left'||view==='right';
-addEventListener('pointerup',e=>{const d=down,p=RENDER.at(e);down=null;if(!d||Math.hypot(p.x-d.x,p.y-d.y)>10||busy)return;aim(p);
+addEventListener('pointerup',e=>{const d=down,p=RENDER.at(e);down=null;shutOff();if(!d||Math.hypot(p.x-d.x,p.y-d.y)>10||busy)return;aim(p);
  if(picking){const h=ray.intersectObjects(drums)[0];if(h)return(picking==='stone'?turnStone:lookAgain)(h.object.userData.col);picking=false;say('');return hud()}
  if(view==='oracle'&&S.offer&&laid){const k=nearShard(p);if(k>=0)return choose(k);if(chosen>=0){chosen=-1;say('');return hud()}}
  $('card').style.display='none';const near=closest(p,atRack()?74:view==='machine'?34:0);
  if(near&&atRack())return near===bolt?showLock():showRelic(near.userData.k);
  if(ray.intersectObject(lever,true)[0])return pull();
  if(near)return visit(near.position.x<0?'left':'right');
+ if(view==='machine'&&tellTile(ray.intersectObjects(drums)[0]))return;
  if(view==='shop'){const hit=ray.intersectObjects([...pillars,tip],true)[0];let o=hit&&hit.object;while(o&&!o.userData.kind)o=o.parent;if(o)return o.userData.kind==='jar'?showJar():showPillar(o.userData.i)}
  const hit=ray.intersectObjects(PLACES)[0],to=hit&&hit.object.userData.to;if(!to)return;
- if(to==='window'&&view==='window')return showHades();if(to==='lines'&&view==='lines')return openLines();if(to==='oracle'&&view==='oracle')return S.offer?layOut():showOracle();if(to!==view)visit(to)});
+ if(to==='window'&&view==='window')return showHades();if(to==='lines'&&view==='lines')return openLines();if(to==='oracle'&&view==='oracle')return S.offer?layOut():showOracle();if(to==='jar'&&view==='jar')return showStore();if(to==='scroll'&&view==='scroll')return openScroll();if(to!==view)visit(to)});
 if(!window.PHONE)R.domElement.addEventListener('mousemove',e=>{if(down)return;const p=RENDER.at(e);aim(p);const h=ray.intersectObjects(PLACES)[0],to=h&&h.object.userData.to;R.domElement.style.cursor=!busy&&(picking||view==='oracle'&&laid&&nearShard(p)>=0||ray.intersectObject(orb)[0]||closest(p,atRack()?74:view==='machine'?34:0)||to&&(to!==view||to==='window'||to==='shop'))?'pointer':''});
 // a name on whatever you turn to. New players also see it on what they have not tried yet
-const TAGS=[['window','Hades',-4.85,1.02,-.6],['shop','Shop',5.1,2.25,-.1+SHOPZ],['left','Relics',-1.8,2.27,-.96],['right','Relics',1.94,2.27,-.96],['lines','Lines',SLAB[0],1.16,SLAB[1]],['oracle','Oracle',ORA[0],1.90,ORA[1]],['machine','Reels',0,1.36,-.9]].map(([to,name,...at])=>{const b=document.createElement('button');b.className='tag';b.textContent=name;b.setAttribute('aria-label',name);b.tabIndex=-1;b.onclick=()=>visit(to);$('tags').appendChild(b);return{to,at,b,on:false}});
-const up=(id,v)=>$(id).style.display===v,AWAY=.55,STOPS=[-1.17,0,1.11,2.15]; // where the arrows turn your head: shop, reels, Hades, the Oracle
-function signs(){const[w,h]=RENDER.size(),off=busy||picking||!up('title','none')||up('panel','flex')||up('card','block')||up('black','flex'),turned=Math.abs(look.yaw)+Math.abs(look.pitch)>.15;let best=null,least=w*.3;
- TAGS.forEach(t=>{const q=seen(...t.at);t.q=q;t.want=false;if(q.x<196)q.y=Math.max(q.y,136);else if(q.x>w-196)q.y=Math.max(q.y,128);if(off||t.to===view||!q.front||q.x<40||q.x>w-40||q.y<26||q.y>h-20)return;
-  if(turned){const d=Math.hypot(q.x-w/2,(q.y-h/2)*.6);if(d<least){least=d;best=t}}else t.want=view==='machine'&&!been.has(t.to)&&(t.to==='lines'||t.to==='left'&&S.relics.length>0)});
- if(best)best.want=true;
+const TAGS=[['window','Hades',-4.85,1.02,-.6],['shop','Shop',5.1,2.25,-.1+SHOPZ],['left','Relics',-1.8,2.27,-.96],['right','Relics',1.94,2.27,-.96],['lines','Lines',SLAB[0],1.16,SLAB[1]],['oracle','Oracle',ORA[0],1.90,ORA[1]],['jar','Storage',JAR[0],1.16,JAR[1]],['scroll','Great Scroll',DESK[0],1.72,DESK[1]],['machine','Reels',0,1.36,-.9]].map(([to,name,...at])=>{const b=document.createElement('button');b.className='tag';b.textContent=name;b.setAttribute('aria-label',name);b.tabIndex=-1;b.onclick=()=>visit(to);$('tags').appendChild(b);return{to,at,b,on:false}});
+const up=(id,v)=>$(id).style.display===v,AWAY=.55,STOPS=[-2.36,-1.17,0,1.11,2.15]; // where the arrows turn your head: the Great Scroll, shop, reels, Hades, the Oracle
+function signs(){const[w,h]=RENDER.size(),off=busy||picking||!up('title','none')||up('panel','flex')||up('card','block')||up('black','flex')||up('scroll','flex'),turned=Math.abs(look.yaw)+Math.abs(look.pitch)>.15;const near=[];
+ TAGS.forEach(t=>{const q=seen(...t.at);t.q=q;t.want=false;if(q.x<196)q.y=Math.max(q.y,136);else if(q.x>w-196)q.y=Math.max(q.y,128);if((q.x<105||q.x>w-105)&&Math.abs(q.y-h/2)<60)q.y=h/2+60;if(off||t.to===view||!q.front||q.x<40||q.x>w-40||q.y<26||q.y>h-20)return;
+  if(turned){const d=Math.hypot(q.x-w/2,(q.y-h/2)*.6);if(d<w*.34)near.push([d,t])}else t.want=view==='machine'&&!been.has(t.to)&&(t.to==='lines'||t.to==='left'&&S.relics.length>0)});
+ // the closest one, and a second only if the two do not cover each other
+ near.sort((a,b)=>a[0]-b[0]).slice(0,2).forEach(([,t],i)=>t.want=!i||Math.abs(t.q.x-near[0][1].q.x)>150||Math.abs(t.q.y-near[0][1].q.y)>44);
  TAGS.forEach(t=>{if(t.want!==t.on){t.on=t.want;t.b.classList.toggle('on',t.on);t.b.classList.toggle('fresh',!been.has(t.to))}if(t.on){const s=`translate(${Math.round(t.q.x)}px,${Math.round(t.q.y)}px) translate(-50%,-50%)`;if(s!==t.s)t.b.style.transform=t.s=s}});
- [['west',view==='right'||view==='machine'&&look.yaw<STOPS[3]-AWAY],['east',view==='left'||view==='machine'&&look.yaw>-AWAY]].forEach(([id,on])=>{on=on&&!off;if(signs[id]!==on){signs[id]=on;$(id).classList.toggle('on',on)}})}
-$('west').onclick=()=>{if(busy)return;audio();if(view==='right')return visit('left');look.pitch=0;look.yaw=STOPS.find(a=>a>look.yaw+.3)||STOPS[3]*(look.yaw>.3)};
+ [['west',view==='right'||view==='machine'&&look.yaw<STOPS[4]-AWAY],['east',view==='left'||view==='machine'&&look.yaw>STOPS[0]+AWAY]].forEach(([id,on])=>{on=on&&!off;if(signs[id]!==on){signs[id]=on;$(id).classList.toggle('on',on)}})}
+$('west').onclick=()=>{if(busy)return;audio();if(view==='right')return visit('left');look.pitch=0;look.yaw=STOPS.find(a=>a>look.yaw+.3)??STOPS[4]};
 $('east').onclick=()=>{if(busy)return;audio();if(view==='left')return visit('right');look.pitch=0;look.yaw=[...STOPS].reverse().find(a=>a<look.yaw-.3)??STOPS[0]};
-function card(html,buttons){sfx('page');const c=$('card');c.innerHTML=html;(buttons||[]).forEach(([t,fn,off])=>{const b=document.createElement('button');b.textContent=t;b.disabled=!!off;b.style.margin='8px 4px 0';b.onclick=fn;c.appendChild(b)});c.style.display='block'}
+function card(html,buttons){sfx('page');const c=$('card');c.scrollTop=0;c.innerHTML=html;(buttons||[]).forEach(([t,fn,off])=>{const b=document.createElement('button');b.textContent=t;b.disabled=!!off;b.onclick=fn;c.appendChild(b)});c.style.display='block'}
 const gname=g=>g<8?L.GODS[g].n:g===8?'Cursed':'Sigil',gcol=g=>g<8?'#'+L.GODS[g].c.toString(16).padStart(6,'0'):g===8?'#8fd83a':'#ffe9a8';
+// a small picture of a relic, from relics.js
+const PICS=window.RELIC_PICS||{cols:1,rows:1,order:[]},thumb=id=>{const k=PICS.order.indexOf(id),x=k%PICS.cols,y=k/PICS.cols|0;return k<0?'<i class="pic"></i>':`<i class="pic" style="background-size:${PICS.cols*100}% ${PICS.rows*100}%;background-position:${PICS.cols>1?x/(PICS.cols-1)*100:0}% ${PICS.rows>1?y/(PICS.rows-1)*100:0}%"></i>`};if(PICS.src)document.documentElement.style.setProperty('--relics',`url(${PICS.src})`);
+const teethT=n=>n+(n===1?' tooth':' teeth');
 function showPillar(i){const it=S.shop[i],r=L.RELICS[it.id];if(!r)return card('This pillar is empty. They restock when you pay your debt, or for teeth in the tip jar.');
- const full=S.relics.length>=S.slots;
- card(`<h2 style="--god:${gcol(r.g)}">${r.n}</h2><small>${gname(r.g)}</small><div>${r.t}</div>${r.g===8?'<small style="margin-top:6px">Once it is on your machine, it stays there</small>':''}`,[[`Buy: ${L.price(S,r.id)} ${L.price(S,r.id)>1?'teeth':'tooth'}`,()=>{if(L.buy(S,i)){sfx(r.g===8?'curse':'buy');buzz(r.g===8?[40,60,90]:20);dressShop();dressMachine();paint(S.grid);save();hud();if(r.id==='scissors'&&L.canCut(S))return pickCut();if(r.id==='pandora')return boxNews();card(`<b>${r.n}</b> is strapped to your machine.${r.g===8?relicNote(r.id):''}`)}},full||S.teeth<L.price(S,r.id)],...(full?[['Slots full: see your relics',()=>visit('left')]]:[])])}
-function showJar(){card(`<b>Tip jar</b><br>Drop ${L.restock(S)} teeth to refresh the pillars. Once a round.`,[[`Refresh: ${L.restock(S)} teeth`,()=>{if(L.refresh(S)){sfx('teeth');sfx('grind',{when:.35});dressShop();save();hud();card('The pillars grind and change.')}},S.refreshed||S.teeth<L.restock(S)]])}
+ const full=S.relics.length>=S.slots,now=L.INSTANT.has(r.id),dear=S.teeth<L.price(S,r.id),grab=spare=>{const was=S.coins,had=S.teeth-L.price(S,r.id);if(!L.buy(S,i,spare))return;sfx(r.g===8?'curse':'buy');buzz(r.g===8?[40,60,90]:20);dressShop();dressMachine();paint(S.grid);save();hud();
+   if(r.id==='find'){sfx('pour2',{when:.15});return card(`<b>${r.n}</b>: +${fmt(S.coins-was)} coins, straight into your purse.`)}if(r.id==='cadmus'){sfx('teeth',{when:.15});return card(`<b>${r.n}</b>: +${teethT(S.teeth-had)}.`)}
+   if(spare){sfx('stow',{when:.2});return card(`<b>${r.n}</b> is in your storage jar. It does nothing until you take it out.`)}
+   if(r.id==='scissors'&&L.canCut(S))return pickCut();if(r.id==='pandora')return boxNews();card(`<b>${r.n}</b> is strapped to your machine.${r.g===8?relicNote(r.id):''}`)},cost=L.price(S,r.id);
+ card(`<h2 style="--god:${gcol(r.g)}">${r.n}</h2><small>${gname(r.g)}</small><div>${r.t}</div>${r.g===8?'<small style="margin-top:6px">Once it is on your machine, it stays there</small>':''}`,[[`${full&&!now?'No free slot':'Buy: '+teethT(cost)}`,()=>grab(),full&&!now||dear],...(!now&&L.canStow(S,r.id)&&(full||S.spare.length)?[[full?`Into storage: ${teethT(cost)}`:'Into storage',()=>grab(true),dear]]:[]),...(full&&!now?[['See your relics',()=>visit('left')]]:[])])}
+function showJar(){const n=L.restock(S);card(`<h2>Tip jar</h2><div>Drop in ${teethT(n)} and the pillars change. Every time costs 2 more, until your spins refill.</div>`,[[`New relics: ${teethT(n)}`,()=>{if(L.refresh(S)){sfx('teeth');sfx('grind',{when:.35});dressShop();save();hud();card(`<h2>Tip jar</h2><div>The pillars grind and change. Again would be ${teethT(L.restock(S))}.</div>`,[[`Again: ${teethT(L.restock(S))}`,showJar,S.teeth<L.restock(S)]])}},S.teeth<n]])}
+// the storage jar: what is in it, and what you can do with it
+function showStore(){const n=S.spare.length,free=S.relics.length<S.slots;card(`<h2>Storage jar</h2><small>${n} of ${L.SPARES}</small><div>${n?'These do nothing while they are in here.':'Room for 3 relics that do nothing while they are in here. Put one in from your relics, or straight from the shop. Cursed ones will not go in.'}</div>${n?'<div id="kept"></div>':''}`,n&&!free?[['See your relics',()=>visit('left')]]:[]);
+ if(n)S.spare.forEach((id,j)=>{const d=document.createElement('div'),b=document.createElement('button');d.innerHTML=thumb(id)+L.RELICS[id].n+'<br>';b.textContent=free?'Take out':'Swap';b.onclick=()=>free?takeOut(j):pickSwap(j);d.appendChild(b);d.querySelector('.pic').onclick=()=>card(`<h2 style="--god:${gcol(L.RELICS[id].g)}">${L.RELICS[id].n}</h2><small>In your storage jar</small><div>${L.RELICS[id].t}</div>`,[['Back',showStore],[free?'Take out':'Swap',()=>free?takeOut(j):pickSwap(j)]]);$('kept').appendChild(d)})}
+const settled=(id,text)=>{sfx('stow');dressMachine();webbed();paint(S.grid);save();hud();say(text)};
+function takeOut(j){const id=S.spare[j];if(!L.bring(S,j))return;settled(id,`${L.RELICS[id].n} is on your machine.`);S.spare.length?showStore():$('card').style.display='none'}
+// full machine: which one goes into the jar instead
+function pickSwap(j){const into=S.spare[j];card(`<h2>Swap for ${L.RELICS[into].n}</h2><small>Tap the one that goes into the jar</small><div id="kept" style="flex-wrap:wrap"></div>`,[['Back',showStore]]);S.relics.forEach((id,k)=>{if(L.cursed(id))return;const b=document.createElement('button');b.style.cssText='padding:2px;margin:0';b.innerHTML=thumb(id);b.firstChild.style.cssText+=';width:46px;height:46px;margin:0';b.setAttribute('aria-label',L.RELICS[id].n);b.onclick=()=>{if(!L.swap(S,j,k))return;settled(into,`${L.RELICS[into].n} for ${L.RELICS[id].n}.`);showStore()};$('kept').appendChild(b)})}
 // Hunter's Mark: pick your prey
 const pic=(i,off)=>{const im=new Image();im.src=(off?barrenT:tiles)[i].toDataURL();im.alt='';return im};
 function pickSymbol(col,head,small,list,fn){picking=false;card(`<h2 style="--god:${col}">${head}</h2><small>${small}</small><div id="prey"></div>`);
@@ -508,7 +574,7 @@ function pickPrey(){const k=1+L.has(S,'mark');pickSymbol('#8fe0a0','Pick your pr
 // Fates' Scissors: one common symbol, gone for good
 function pickCut(){pickSymbol('#8fd83a','Cut which one?','It never comes back',[0,1,2,3],(i,n)=>{if(!L.cut(S,i))return;sfx('snip');$('card').style.display='none';save();hud();say(`Snip. No more ${n.toLowerCase()}.`)})}
 // what the newer relics have to say for themselves
-const NOTES={dice:()=>S.lastWin>0?`<br>Last win: ${fmt(S.lastWin)}${L.canBet(S)?'':'. Already rolled until your spins refill'}`:'<br>Nothing won yet to bet',thyrsus:()=>S.count%2?'<br>The vines are ready for the next spin':'<br>The vines rest for one spin',web:()=>(S.web||[]).length?`<br>Holding ${S.web.length} tile${S.web.length>1?'s':''} for the next spin`:'',snare:()=>`<br>Your next win pays ${1+(S.snare||0)*Math.max(1,L.has(S,'snare'))}x`,notch:()=>`<br>Notches: ${S.notch||0}. Every win pays ${+(1+.3*(S.notch||0)*Math.max(1,L.has(S,'notch'))).toFixed(1)}x`,
+const NOTES={dice:()=>S.lastWin>0?`<br>Last win: ${fmt(S.lastWin)}${L.canBet(S)?'':'. Already rolled until your spins refill'}`:'<br>Nothing won yet to bet',thyrsus:()=>S.count%2?'<br>The vines are ready for the next spin':'<br>The vines rest for one spin',web:()=>(S.web||[]).length?`<br>Holding ${S.web.length} tile${S.web.length>1?'s':''} for the next spin`:'',snare:()=>`<br>Your next win pays ${1+(S.snare||0)*Math.max(1,L.has(S,'snare'))}x`,notch:()=>`<br>Every win pays ${xT(1+(S.edge||0)*Math.max(1,L.has(S,'notch')))} now`,star:()=>`<br>Everything pays ${xT(1+(1+L.STARRY*(S.star||0))*Math.max(1,L.has(S,'star')))} now`,necklace:()=>`<br>You hold ${teethT(S.teeth)}: every line pays ${xT(1+L.teethUp(S))}`,spill:()=>S.puddle?`<br>Every line pays ${xT(1+L.PUDDLE*S.puddle*Math.max(1,L.has(S,'spill')))} now`:'<br>Nothing spilled yet',vase:()=>S.vased?'<br>It has happened: every line is doubled':'<br>Not yet this time',ostrakon:()=>`<br>Right now that is ${L.ICONS[L.common(S)].toLowerCase()}`,nepenthe:()=>L.richest(S)>=0?`<br>Right now that is ${L.ICONS[L.richest(S)].toLowerCase()}`:'',steam:()=>`<br>So far: every symbol +${Math.round(L.ENGINE*S.engine*100)}%`,ixion:()=>`<br>So far: every line +${Math.round(L.WHEEL*S.wheel*100)}%`,beetle:()=>`<br>So far: every symbol +${Math.round(L.CRUMB*S.crumbs*100)}%`,chisel:()=>`<br>So far: every line +${Math.round(L.CARVE*S.carved*100)}%`,blood:()=>S.fresh?'<br>Ready: your next spin':'<br>Used until your spins refill',wine:()=>S.grapes?`<br>Grape wins pay ${xT(1+.25*S.grapes*Math.max(1,L.has(S,'wine')))} now`:'',
  chest:()=>`<br>Inside: ${fmt(S.chest||0)} coins`,cloud:()=>`<br>Bolts gathered: ${S.charge||0} of ${L.CHARGE}`,wreath:()=>S.best?`<br>Win to beat: ${fmt(S.best)}`:'<br>Any win beats nothing',pome:()=>`<br>Seeds left: ${L.seeds(S)}${S.swell?`. This debt is up ${S.swell*10}%`:''}`,ledger:()=>L.canPush(S)?`<br>That is ${fmt(Math.floor(L.debtOf(S)/2))} off now, and ${fmt(Math.round(Math.floor(L.debtOf(S)/2)*1.25))} more on the next one`:S.next?`<br>${fmt(S.next)} moved onto the next debt`:'<br>Not on this one',branch:()=>L.canPay(S)?'':'<br>You can pay once your last spin is gone',torch:()=>S.asleep?`<br>Knocked out: ${L.RELICS[S.asleep].n}`:'',hydra:()=>S.hydraUsed?'<br>It has eaten until your spins refill':''};
 // relics you use yourself: the buttons on their card
 const useDice=()=>{const s=fmt(Math.min(S.lastWin,S.coins));card(`<h2 style="--god:${gcol(0)}">Loaded Dice</h2><div>Bet your last win: <b>${s}</b> coins.<br>6 times in 10 you win that much again, 4 in 10 you lose it.</div>`,[['Roll',throwDice]])};
@@ -516,11 +582,12 @@ const acts=id=>[...(id==='dice'&&L.canBet(S)&&!(S.spins===0&&S.coins>=L.debtOf(S
 // what came out of Pandora's Box when you bought it
 const boxText=()=>S.pandora?`Gift: ${L.RELICS[S.pandora].n}. ${L.RELICS[S.pandora].t}<br>Curse: ${L.evilText(S)}`:'';
 function boxNews(){if(S.relics.includes('pandora')&&S.pandora)sfx('box',{when:.3}),card(`<h2 style="--god:${gcol(8)}">Pandora's Box</h2><div>${boxText()}</div><small style="margin-top:6px">It is on your machine for good</small>`,[...(L.canHunt(S)?[['Pick your prey',pickPrey]]:[]),...acts(S.pandora)])}
-const relicNote=id=>S.asleep===id?'<br>The eagle knocked it out. It wakes when your spins refill':NOTES[id]?NOTES[id]():(id==='nymph'||id==='siren')&&L.ringing(S)?`<br>Still ringing: +${fmt(L.ringing(S))} next spin`:(id==='tinder'||id==='forge')&&S.ember?`<br>Everything pays ${+(1+S.ember).toFixed(1)}x right now`:id==='pandora'&&S.pandora?'<br>'+boxText():id==='rock'?`<br>The next spin pays ${L.rockPay((S.push||0)+1)}x`:id==='mirror'?(L.reflected(S)?`<br>Copying: ${L.RELICS[L.reflected(S)].n}`:'<br>Nothing to copy yet'):id==='heel'?`<br>Pays nothing: ${L.ICONS[S.heel]}`:id==='scissors'?(S.removed>=0?`<br>Cut: ${L.ICONS[S.removed]}`:''):id==='medusa'&&S.held?`<br>Column ${S.held.x+1} is stone`:id==='mark'&&S.hunt>=0?`<br>Hunting: ${L.ICONS[S.hunt]}`:id==='fullmoon'?(L.moonLit(S)===4?`<br>The next spin pays ${1+2*L.has(S,'fullmoon')}x!`:`<br>Spins to go: ${5-L.moonLit(S)}`):id==='drum'?`<br>Your next win pays ${L.drumBeat(S)}x`:id==='pearl'?`<br>Dead spins to go: ${Math.ceil((L.PEARL-(S.pearl||0))/Math.max(1,L.has(S,'pearl')))}`:id==='collar'?`<br>Heads still hungry: ${L.HEADS-(+S.collarUsed||0)}`:'';
-function showRelic(k){const r=L.RELICS[S.relics[k]],back=Math.max(1,r.p/2|0);if(trinkets[k])leanTo(trinkets[k]);card(`<h2 style="--god:${gcol(r.g)}">${r.n}</h2><small>${gname(r.g)}</small><div>${r.t}${relicNote(r.id)}</div>${r.g===8?'<small style="margin-top:6px">Hades will not take this one back</small>':''}`,[...(L.canHunt(S)&&(r.id==='mark'||r.id==='pandora')?[['Pick your prey',pickPrey]]:[]),...(r.id==='scissors'&&L.canCut(S)?[['Cut a symbol',pickCut]]:[]),...(r.id==='medusa'&&L.canFreeze(S)?[['Pick a column',()=>{go('machine');stare()}]]:[]),...acts(r.id==='pandora'?S.pandora:r.id),...(r.g===8?[]:[[`Feed to Hades: +${back} ${back>1?'teeth':'tooth'}`,e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to feed it';return}L.feed(S,k);sfx('feed');dressMachine();webbed();paint(S.grid);save();hud();$('card').style.display='none';if(S.grew&&S.grew.length){sfx('hydra',{when:.4});card(`<h2 style="--god:${gcol(8)}">Two grow back</h2><div>${S.grew.map(q=>`<b>${L.RELICS[q].n}</b>: ${L.RELICS[q].t}`).join('<br>')}</div>`)}}]])])}
+const xT=n=>(+n.toFixed(2)).toLocaleString('en-US')+'x',GROWN=id=>{const i=L.GOLDEN.indexOf(id);return i>=0?`<br>So far: +${fmt(S.grow[i])}`:''},WEAR=id=>L.BASKET.includes(id)&&S.life[id]?`<br>Good for ${S.life[id]} more refill${S.life[id]>1?'s':''}`:'';
+const relicNote=id=>S.asleep===id?'<br>The eagle knocked it out. It wakes when your spins refill':NOTES[id]?NOTES[id]():(id==='tinder'||id==='forge')&&S.ember?`<br>Everything pays ${xT(1+S.ember)} right now`:id==='pandora'&&S.pandora?'<br>'+boxText():id==='rock'?`<br>The next spin pays ${L.rockPay((S.push||0)+1)}x`:id==='mirror'?(L.reflected(S)?`<br>Copying: ${L.RELICS[L.reflected(S)].n}`:'<br>Nothing to copy yet'):id==='heel'?`<br>Pays nothing: ${L.ICONS[S.heel]}`:id==='scissors'?(S.removed>=0?`<br>Cut: ${L.ICONS[S.removed]}`:''):id==='medusa'&&S.held?`<br>Column ${S.held.x+1} is stone`:id==='mark'&&S.hunt>=0?`<br>Hunting: ${L.ICONS[S.hunt]}`:id==='fullmoon'?(L.moonLit(S)===4?`<br>The next spin pays ${1+2*L.has(S,'fullmoon')}x!`:`<br>Spins to go: ${5-L.moonLit(S)}`):id==='drum'?`<br>Your next win pays ${L.drumBeat(S)}x`:id==='pearl'?`<br>Dead spins to go: ${Math.ceil((L.PEARL-(S.pearl||0))/Math.max(1,L.has(S,'pearl')))}`:id==='collar'?`<br>Heads still hungry: ${L.HEADS-(+S.collarUsed||0)}`:GROWN(id)+WEAR(id);
+function showRelic(k){const r=L.RELICS[S.relics[k]],back=Math.max(1,r.p/2|0);if(trinkets[k])leanTo(trinkets[k]);card(`<h2 style="--god:${gcol(r.g)}">${r.n}</h2><small>${gname(r.g)}</small><div>${r.t}${relicNote(r.id)}</div>${r.g===8?'<small style="margin-top:6px">Hades will not take this one back</small>':''}`,[...(L.canHunt(S)&&(r.id==='mark'||r.id==='pandora')?[['Pick your prey',pickPrey]]:[]),...(r.id==='scissors'&&L.canCut(S)?[['Cut a symbol',pickCut]]:[]),...(r.id==='medusa'&&L.canFreeze(S)?[['Pick a column',()=>{go('machine');stare()}]]:[]),...acts(r.id==='pandora'?S.pandora:r.id),...(L.canStow(S,r.id)?[['Put in storage',()=>{if(!L.stow(S,k))return;$('card').style.display='none';settled(r.id,`${r.n} is in your storage jar.`)}]]:[]),...(r.g===8?[]:[[`Feed to Hades: +${back} ${back>1?'teeth':'tooth'}`,e=>{const b=e.currentTarget;if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to feed it';return}L.feed(S,k);sfx('feed');dressMachine();webbed();paint(S.grid);save();hud();$('card').style.display='none';if(S.grew&&S.grew.length){sfx('hydra',{when:.4});card(`<h2 style="--god:${gcol(8)}">Two grow back</h2><div>${S.grew.map(q=>`<b>${L.RELICS[q].n}</b>: ${L.RELICS[q].t}`).join('<br>')}</div>`)}}]])])}
 // the padlock where your next relic could go
-function showLock(){const p=L.slotPrice(S);leanTo(bolt);card(`<h2>Locked slot</h2><div>You can carry ${S.slots} relics. Unlock this for one more.</div>`,[[`Unlock: ${p} teeth`,()=>{L.buySlot(S);sfx('slot');dressMachine();save();hud();$('card').style.display='none';say(`Unlocked. Room for ${S.slots} relics.`)},S.teeth<p]])}
-function showHades(){const d=L.debtOf(S),ok=S.coins>=d;sfx('growl',{v:.5});card(`<h2 style="--god:#7df09a">Hades</h2><div>${ok&&!L.canPay(S)?"You have what you owe, but Tantalus' Branch keeps it out of reach until your last spin is gone.":ok?'You have what you owe. Paying early gets you more teeth.':`You owe ${fmt(d)}. You have ${fmt(S.coins)}.`}</div>`,L.canPay(S)?[[`Pay: +${L.teethFor(S).teeth} teeth`,payNow]]:[])}
+function showLock(){const p=L.slotPrice(S);leanTo(bolt);card(`<h2>Locked slot</h2><div>You can carry ${S.slots} relics. Unlock this for one more.</div>`,[[`Unlock: ${teethT(p)}`,()=>{L.buySlot(S);sfx('slot');dressMachine();save();hud();$('card').style.display='none';say(`Unlocked. Room for ${S.slots} relics.`)},S.teeth<p]])}
+function showHades(){const d=L.debtOf(S),ok=S.coins>=d;sfx('growl',{v:.5});card(`<h2 style="--god:#7df09a">Hades</h2><div>${ok&&!L.canPay(S)?"You have what you owe, but Tantalus' Branch keeps it out of reach until your last spin is gone.":ok?'You have what you owe. Paying early gets you more teeth.':`You owe ${fmt(d)}. You have ${fmt(S.coins)}.`}</div>`,L.canPay(S)?[[`Pay: +${teethT(L.teethFor(S).teeth)}`,payNow]]:[])}
 // ---------- lines: every shape that wins, the places it can sit, and what it pays with your relics ----------
 const SHAPES=[['h','Sideways'],['v','Up and down'],['d','Diagonal'],['block','2x2 block'],['vee','V shape'],['full','Full board']];let turning=0;
 function openLines(){clearInterval(turning);const p=$('panel'),all=L.lines(S);let raised=false;p.style.background='';
@@ -530,38 +597,83 @@ function openLines(){clearInterval(turning);const p=$('panel'),all=L.lines(S);le
   d.innerHTML=`<div>${name}</div><div class="board">${'<i></i>'.repeat(20)}</div>`+lens.map(n=>{const l=own.find(q=>q.len===n);return `<div class="pays">${lens.length>1?`<span>${n} in a row</span>`:''}${pays(L.shape(l),L.shapeOf(S,l)*L.shapeBoost(S,l)).replace('</b>','x</b>')}</div>`}).join('');
   $('shapes').appendChild(d);return{own,lens,cells:[...d.querySelectorAll('.board i')],rows:[...d.querySelectorAll('.pays')],was:null}});
  L.ICONS.forEach((n,i)=>{if(i===S.removed)return;const d=document.createElement('div'),off=L.barren(S,i);d.setAttribute('aria-label',n);d.innerHTML=off?'<b>0</b>':pays(L.PAY[i],L.payOf(S,i)*L.iconBoost(S,i));d.prepend(pic(i,off));$('worth').appendChild(d)});
- $('fine').textContent='One spin can win several lines. A longer line replaces the shorter ones inside it.'+(raised?' Green numbers are raised by your relics or shards.':'')+(L.luckOf(S)?` Luck ${L.luckOf(S)}: every spin, up to ${L.luckOf(S)} tile${L.luckOf(S)>1?'s turn':' turns'} into a copy of the one next to it.`:'')+(S.relics.some(id=>L.RELICS[id].g===9)?' Marked symbols count when you win with them. Blue echoes pay again next spin, gold pays double, a stuck tooth is yours to keep, and fire makes everything pay more until your spins refill.':'');
+ $('fine').textContent='One spin can win several lines. A longer line replaces the shorter ones inside it.'+(raised?' Green numbers have gone up this run.':'')+(L.luckOf(S)?` Luck ${L.luckOf(S)}: every spin, up to ${L.luckOf(S)} tile${L.luckOf(S)>1?'s turn':' turns'} into a copy of the one next to it.`:'');
  let n=0;const turn=()=>{if(p.style.display==='none'||!$('shapes'))return clearInterval(turning);
   boards.forEach(b=>{const k=n%b.lens.length,list=b.own.filter(l=>l.len===b.lens[k]&&(l!==b.was||b.own.length<2)),l=list[Math.random()*list.length|0]||b.was;b.was=l;b.cells.forEach((c,j)=>c.className=l.c.includes(j)?'on':'');b.rows.forEach((r,j)=>r.classList.toggle('lit',b.rows.length>1&&j===k))});n++};
  const c=document.createElement('button');c.textContent='Close';c.className='corner';c.onclick=()=>{p.style.display='none';if(view==='lines')go('machine')};p.appendChild(c);p.style.display='flex';p.scrollTop=0;turn();turning=setInterval(turn,1100)}
 // ---------- settings ----------
-function openSettings(){const p=$('panel');p.style.background=$('title').style.display==='none'?'':'#070504';p.innerHTML='<h2>Settings</h2>';
- const row=(name,...kids)=>{const d=document.createElement('div'),s=document.createElement('span');d.className='knob';s.textContent=name;d.append(s,...kids);p.appendChild(d)},b=(t,name,fn)=>{const q=document.createElement('button');q.textContent=t;q.setAttribute('aria-label',name);q.onclick=()=>{fn();openSettings()};return q};
+const seedText=t=>t.match(/.{1,4}/g).join('-'),press=(text,fn,off)=>{const b=document.createElement('button');b.textContent=text;b.disabled=!!off;b.onclick=fn;return b},shutPanel=()=>{const p=$('panel');p.style.display='none';p.style.background=''};
+// a full page: a heading, what it says, and buttons under it
+function page(head,html,buttons,dark){const p=$('panel'),d=document.createElement('div');p.style.background=dark||up('title','flex')?'#070504':'';p.innerHTML=(head?`<h2>${head}</h2>`:'')+html;d.className='many';d.append(...buttons.map(q=>press(...q)));p.appendChild(d);p.style.display='flex';p.scrollTop=0;return p}
+function openSettings(){const home=up('title','flex'),p=page('Settings','<div id="knobs"></div>',[['Help',()=>openHelp(0,openSettings)],...(home?[]:[['Main menu',()=>{shutPanel();toTitle()},busy],['Give up',giveUp,busy]]),['Close',shutPanel]]);
+ const row=(name,...kids)=>{const d=document.createElement('div'),s=document.createElement('span');d.className='knob';s.textContent=name;d.append(s,...kids);$('knobs').appendChild(d)},b=(t,name,fn,on)=>{const q=press(t,()=>{fn();openSettings()});q.setAttribute('aria-label',name);if(on!==undefined){q.className=on?'on':'';q.setAttribute('aria-pressed',!!on)}return q};
  [['fx','Sounds'],['music','Music']].forEach(([k,name])=>{const s=document.createElement('span');s.innerHTML=pips(Math.round(SOUND.set[k]*10),10);row(name,b('-',name+' down',()=>SOUND.volume(k,SOUND.set[k]-.1)),s,b('+',name+' up',()=>{SOUND.volume(k,SOUND.set[k]+.1);if(k==='fx')sfx('coin')}))});
- if(navigator.vibrate&&navigator.maxTouchPoints)row('Vibration',b(SOUND.set.buzz?'On':'Off','Vibration',()=>{SOUND.volume('buzz',!SOUND.set.buzz);buzz(40)}));
- row('Animation speed',...TEMPOS.map(t=>{const q=b(t+'x','Animation speed '+t+'x',()=>{tempo=t;store.set('hades-speed',t)});q.className=t===tempo?'on':'';q.setAttribute('aria-pressed',t===tempo);return q}));
- const c=document.createElement('button');c.textContent='Close';c.onclick=()=>{p.style.display='none';p.style.background=''};p.appendChild(c);p.style.display='flex'}
+ row('Speed',...TEMPOS.map(t=>b(t+'x','Animation speed '+t+'x',()=>{tempo=t;store.set('hades-speed',t)},t===tempo)));
+ row('Song',b(`Skip: ${SOUND.song}`,'Skip this song',SOUND.skip));
+ row('Shaking',b('Normal','Normal shaking and flashes',()=>{calmer=false;store.set('hades-calm',false)},!calmer),b('Less','Less shaking and flashes',()=>{calmer=true;store.set('hades-calm',true)},calmer));
+ if(navigator.vibrate&&navigator.maxTouchPoints)row('Vibration',b('On','Vibration on',()=>{SOUND.volume('buzz',true);buzz(40)},SOUND.set.buzz),b('Off','Vibration off',()=>SOUND.volume('buzz',false),!SOUND.set.buzz));
+ row('Show FPS',b('On','Show frames a second',()=>{showFps=true;store.set('hades-fps',true)},showFps),b('Off','Hide frames a second',()=>{showFps=false;store.set('hades-fps',false)},!showFps));
+ if(!home){const s=document.createElement('div');s.className='quiet';s.textContent=`Seed of this run: ${seedText(S.seed)}${S.typed?' (typed in)':''}`;p.appendChild(s)}}
+// straight to Tartarus, but only if you mean it
+function giveUp(){page('Give up?','<div>This run ends here and you go straight to Tartarus.</div>',[['Give up',()=>{if(busy)return;shutPanel();S.dead=true;busy=true;sfx('growl');tartarus()}],['Keep playing',shutPanel]])}
 $('set').onclick=$('set2').onclick=openSettings;
+
+// ---------- help ----------
+const tilePic=kind=>{const c=document.createElement('canvas'),g=c.getContext('2d');c.width=c.height=100*TILE;g.scale(TILE,TILE);mark(g,{i:{repeat:2,golden:1,carved:3,tribute:0,tooth:4,ember:5}[kind],s:kind},0,0);return c.toDataURL()};
+const TILES=[['repeat','Repeat','the line goes off again.'],['golden','Golden','that symbol pays more, for the rest of the run.'],['carved','Carved','every line pays more, for the rest of the run.'],['tribute','Tribute','you get a share of your debt in coins.'],['tooth','Tooth','you get to keep it.'],['ember','Burning','everything pays more until your spins refill.']];
+const HELP=[['The goal',()=>"<p>You died owing Hades money. Win coins on his machine and pay him before your spins run out.</p><p>Every debt gives you 8 spins, and they refill twice. After the last one you have to pay.</p><p>Clear 15 debts and you walk into Elysium. Come up short once and it's Tartarus.</p>"],
+ ['Spinning',()=>'<p>3 or more of the same symbol in a row pays: sideways, up and down or diagonal. So do 2x2 blocks and V shapes. Rare symbols and long lines pay the most.</p><p>The marble slab left of the machine shows every line and what it pays right now.</p><p>After a win, tap the number to see where it came from. Too slow? Tap the screen while it counts.</p>'],
+ ['Paying Hades',()=>'<p>Hades sits behind the window on your left. Tap him once you have enough.</p><p>Paying early is worth it: 2 teeth if you use every spin, 4 or 6 if you pay before a refill, 8 if you never needed to spin. You also keep up to 2 spins you had left.</p>'],
+ ['Teeth and the shop',()=>`<p>Teeth buy relics from the pillars on your right. The pillars change when you pay a debt, or for teeth in the tip jar.</p><p>You carry 8 relics and can unlock up to 4 more slots. The storage jar holds 3 you want to save for later, and Hades eats the ones you are done with for half the teeth.</p><p>Cursed relics are strong, but you can never get rid of them. The Great Scroll behind you lists every relic.</p>`],
+ ['Special tiles',()=>`<ul>${TILES.map(([k,n,t])=>`<li><img src="${tilePic(k)}" alt=""><span><b style="font-weight:normal;color:#ffd35c">${n}</b>: ${t}</span></li>`).join('')}</ul><p style="margin-top:8px">They only show up once you own a relic that makes them, and only count when you win with them. Tap one on the reels to see what it does.</p>`],
+ ['The Oracle',()=>'<p>After every debt the Oracle lays out 3 pieces of a broken pot. You keep one for the whole run.</p><p>They make a symbol or a kind of line pay more, or give you luck: every spin, one tile for each point copies the one next to it.</p><p>Nothing good? 5 teeth gets you different ones.</p>'],
+ ['Double or nothing',()=>"<p>When your spins run out, Hades sometimes slams his fist. Everything you won since the last refill then rides on one spin.</p><p>Any line doubles it. No line and it's gone. Your relics don't help you here.</p><p>He does it more often the further you get. Caduceus can stop him once.</p>"]];
+function openHelp(k=0,back=shutPanel){const p=page('',`<div id="help"><nav></nav><article><h2>${HELP[k][0]}</h2>${HELP[k][1]()}</article></div>`,[]),c=press('Close',back);HELP.forEach(([n],i)=>{const b=press(n,()=>openHelp(i,back));if(i===k)b.className='on';p.querySelector('nav').appendChild(b)});c.className='corner';p.appendChild(c)}
+
+// ---------- the Great Scroll: every relic, god by god ----------
+const INKS=['#8a5a00','#6a1c96','#5a5236','#1d6b34','#98160f','#123f9c','#7d6400','#0b6358','#3f6a08','#7a5712'];let sift=-1;
+function openScroll(){const box=$('sift'),add=(v,name,kid)=>{const b=press(kid?'':name,()=>{sift=v;openScroll()});if(kid)b.appendChild(kid);b.setAttribute('aria-label',name);b.className=v===sift?'on':'';box.appendChild(b)};box.innerHTML='';add(-1,'All');add(-2,'Mine');L.ICONS.forEach((n,i)=>add(i,n,pic(i)));
+ const own=new Set(S.relics),kept=new Set(S.spare),all=L.R.map(a=>L.RELICS[a[0]]),list=all.filter(r=>sift===-1||(sift===-2?own.has(r.id)||kept.has(r.id):(L.HELPS[r.id]||[]).includes(sift)));
+ $('paper').innerHTML=`<h2>The Great Scroll</h2><div style="text-align:center;color:#7a4a1c">${sift===-1?`Every relic there is: ${all.length} of them`:sift===-2?(list.length?'The ones you own':'You own nothing yet'):`Good for ${L.ICONS[sift].toLowerCase()}`}</div>`+[0,1,2,3,4,5,6,7,8,9].map(g=>{const l=list.filter(r=>r.g===g);return l.length?`<h3 style="--ink:${INKS[g]}">${gname(g)==='Sigil'?'Special tiles':gname(g)}</h3>`+l.map(r=>{const shut=r.id==='key'&&!won(),mine=own.has(r.id),jar=kept.has(r.id);return `<div class="entry${mine||jar?' mine':''}${shut?' shut':''}">${thumb(r.id)}<div><b>${shut?'???':r.n}</b> <span>${shut?'':teethT(r.p)}${mine?' · on your machine':jar?' · in storage':''}</span><br>${shut?'Beat Hades to unlock this one':r.t}</div></div>`}).join(''):''}).join('');
+ $('paper').scrollTop=0;$('scroll').style.display='flex';$('sift').style.gridTemplateRows='repeat(5,48px)'}
+{let was=0;const rods=[...document.querySelectorAll('.rod i')];$('paper').addEventListener('scroll',()=>{const y=$('paper').scrollTop;rods.forEach((r,i)=>r.style.backgroundPositionY=(i?-y:y)*.6+'px');if(Math.abs(y-was)>150){was=y;sfx('paper',{v:.6})}},{passive:true})}
+$('shut').onclick=()=>{$('scroll').style.display='none';if(view==='scroll')go('machine')};
+
+// ---------- why a win paid what it did ----------
+let lastRes=null;const noWin=()=>{$('win').textContent='';$('win').classList.remove('ask');lastRes=null},SHAPE={h:'Sideways',v:'Up and down',d:'Diagonal',block:'2x2 block',vee:'V shape',full:'Full board'},FROM={shape:'your line relics',ember:'fire',fell:'War Hammer'};
+const fromT=l=>l.map(([id,x])=>`${FROM[id]||(L.RELICS[id]||{n:id}).n} ${xT(x)}`).join(', ');
+function openWhy(){const r=lastRes;if(!r||busy)return;const steps=r.steps.filter(s=>s.wins.length);let html='';
+ steps.forEach(s=>{if(steps.length>1&&s.label)html+=`<div class="all" style="color:#d9a066">${s.label}</div><b></b>`;const seen_=new Map();s.wins.forEach(w=>{const k=w.kind+w.icon+w.c.join();if(!seen_.has(k))seen_.set(k,[]);seen_.get(k).push(w)});
+  let sum=0;seen_.forEach(l=>{const w=l[0],v=l.reduce((a,q)=>a+q.v,0);sum+=v;html+=`<img src="${tiles[w.icon].toDataURL()}" alt=""><div>${SHAPE[w.kind]}${'hvd'.includes(w.kind)?', '+w.len+' in a row':''}${l.length>1?`, goes off ${l.length} times`:''}${w.f.length?`<br><span style="color:#d9a066;font-size:18px">${fmt(w.base)} for the line, ${fromT(w.f)}</span>`:''}</div><b>${fmt(v)}</b>`});
+  if(s.parts.length)html+=`<div class="all" style="color:#7dffa0">Then everything: ${fromT(s.parts)}</div><b>${fmt(sum*s.mult)}</b>`;html+='<hr>'});
+ if(r.crown)html+=`<div class="all">Laurel Wreath, your best win yet: ${xT(r.crown)}</div><b></b>`;if(r.trib)html+=`<div class="all">Tribute tiles</div><b>+${fmt(r.trib)}</b>`;
+ page('Where it came from',`<div id="sums">${html}<div class="all" style="font-size:24px">Total</div><b style="font-size:30px">${fmt(r.total+(r.trib||0))}</b></div>`,[['Close',shutPanel]])}
+$('win').onclick=openWhy;
+// tapping a special tile on the reels tells you what it does
+const TILE_SAYS={repeat:()=>`Repeat: win with it and the line goes off ${L.has(S,'siren')?'2 more times':'again'}.`,golden:i=>`Golden: win with it and ${L.ICONS[i].toLowerCase()} pay${i<2?'':'s'} +${fmt(L.GROW[i]*(1+L.has(S,'fleece')))} for good.`,carved:()=>`Carved: win with it and every line pays ${Math.round(L.CARVE*100)}% more for good.`,tribute:i=>`Tribute: win with it and you get ${brief(L.SHARE[i]*L.debtOf(S))} coins.`,tooth:()=>'Win with it and the tooth is yours.',ember:()=>`Burning: win with it and everything pays +${L.EMBER*(1+L.has(S,'forge'))}x until your spins refill.`};
+function tellTile(h){if(!h||!h.uv)return false;const y=Math.floor(((1-h.uv.y)*432-16)/100),k=y*5+h.object.userData.col,c=y>=0&&y<4?S.grid[k]:null;if(!c)return false;if(c.i===L.MINO)say('The Minotaur pays nothing, but wins touching him pay 4x.',4000);else if(c.s&&TILE_SAYS[c.s])say(TILE_SAYS[c.s](c.i),4000);else return false;sfx('ui');return true}
 
 // ---------- HUD ----------
 const pips=(n,of)=>'<span class="pips">'+Array.from({length:of},(_,i)=>`<i class="${i<n?'on':''}"></i>`).join('')+'</span>';
 // what a spin has won but the reels have not shown yet
-let unseen=null;const hide=r=>unseen={coins:r.total-(r.leak||0)-(r.locked||0),teeth:r.teeth,spins:r.extra+(r.shield?1:0)};
+let unseen=null;const hide=r=>unseen={coins:r.total+(r.trib||0)-(r.leak||0)-(r.locked||0),teeth:r.teeth,spins:r.extra+(r.shield?1:0)};
 // out of spins on the last round and short, but something you own could still save you
-const stuck=()=>!S.dead&&S.round===3&&S.spins===0&&S.coins+(S.chest||0)<L.debtOf(S)&&(L.canEat(S)||L.canPush(S)||L.canBet(S)),STUCK='Out of spins and short. Use a relic, or tap DONE.';
-function hud(){if(!busy)webbed();const q=unseen||{coins:0,teeth:0,spins:0},coins=S.coins-q.coins,d=L.debtOf(S),paid=coins>=d;marquee(brief(d),paid?'PAY UP':'YOU OWE');
- $('hud').innerHTML=`<div id="debt" class="plate"><div class="lbl">DEBT ${S.debt+1}${S.endless?'':' OF 15'}</div><div class="big${d<1e6?'':d<1e8?' m':' l'}">${brief(d)}</div><div class="bar${paid?' full':''}"><i style="width:${Math.max(0,Math.min(100,coins/d*100))}%"></i></div><div class="row"><i class="ic s coin"></i><span>${brief(coins)}</span></div></div>
- <div id="stat" class="plate"><div class="row"><span><i class="ic s tooth"></i>TEETH</span><span>${S.teeth-q.teeth}</span></div><div class="row"><span>ROUND</span>${pips(S.round,3)}</div><div class="row"><span>SPINS</span><span>${S.spins-q.spins}</span></div><div class="row"><span><i class="ic s luck"></i>LUCK</span><span>${L.luckOf(S)}</span></div></div>`;
- const owl=L.canLook(S)||stuck();$('spin').disabled=busy||(view==='machine'&&S.spins<1&&!owl);$('spin').textContent=view==='oracle'&&chosen>=0?'TAKE':view!=='machine'?'BACK':S.spins<1&&owl?'DONE':'SPIN';
+const stuck=()=>!S.dead&&S.round===3&&S.spins===0&&S.coins+(S.chest||0)<L.debtOf(S)&&(L.canEat(S)||L.canPush(S)||L.canBet(S)),STUCK='Out of spins and short. Use a relic, or tap Done.';
+function hud(){if(!busy)webbed();const q=unseen||{coins:0,teeth:0,spins:0},coins=S.coins-q.coins,d=L.debtOf(S),paid=coins>=d;marquee(brief(d),paid?'Pay up':'You owe');
+ const owed=brief(d);$('hud').innerHTML=`<div id="debt" class="plate"><div class="lbl">Debt ${S.debt+1}${S.endless?'':' of 15'}</div><div class="big" style="font-size:${Math.min(36,126/EMS(owed))|0}px">${owed}</div><div class="bar${paid?' full':''}"><i style="width:${Math.max(0,Math.min(100,coins/d*100))}%"></i></div><div class="row"><i class="ic s coin" style="margin:0"></i><span>${brief(coins)}</span></div></div>
+ <div id="stat" class="plate"><div class="row"><span><i class="ic s tooth"></i>Teeth</span><span>${S.teeth-q.teeth}</span></div><div class="row"><span>Round</span>${pips(S.round,3)}</div><div class="row"><span>Spins</span><span>${S.spins-q.spins}</span></div><div class="row"><span><i class="ic s luck"></i>Luck</span><span>${L.luckOf(S)}</span></div></div>`;
+ const owl=L.canLook(S)||stuck();$('spin').disabled=busy||(view==='machine'&&S.spins<1&&!owl);$('spin').textContent=view==='oracle'&&chosen>=0?'Take':view!=='machine'?'Back':S.spins<1&&owl?'Done':'Spin';
  $('pick').style.display=S.offer&&view!=='oracle'&&!busy&&!S.dead?'':'none';
- $('look').style.display=L.canLook(S)&&view==='machine'&&!busy?'':'none';$('look').textContent=picking==='eyes'?'CANCEL':'OWL EYES';
- $('stare').style.display=L.canFreeze(S)&&view==='machine'&&!busy?'':'none';$('stare').textContent=picking==='stone'?'CANCEL':'MEDUSA';
+ $('look').style.display=L.canLook(S)&&view==='machine'&&!busy?'':'none';$('look').textContent=picking==='eyes'?'Cancel':'Owl Eyes';$('toss').style.display=S.offer&&view==='oracle'&&!busy&&!S.dead?'':'none';$('toss').textContent=`New shards: ${L.tossPrice(S)} teeth`;$('toss').disabled=!L.canToss(S);
+ $('stare').style.display=L.canFreeze(S)&&view==='machine'&&!busy?'':'none';$('stare').textContent=picking==='stone'?'Cancel':'Medusa';
  $('cut').style.display=L.canCut(S)&&view==='machine'&&!busy?'':'none';
  const last=S.spins<1&&S.coins>=d;$('dice').style.display=L.canBet(S)&&!last&&view==='machine'&&!busy?'':'none';$('seed').style.display=L.canEat(S)&&S.spins<1&&!last&&view==='machine'&&!busy?'':'none';$('push').style.display=L.canPush(S)&&stuck()&&view==='machine'&&!busy?'':'none';
  $('hunt').style.display=L.canHunt(S)&&view==='machine'&&!busy?'':'none';
- const t=L.teethFor(S);$('pay').textContent=`PAY HADES +${t.teeth} TEETH`;$('pay').style.display=paid&&L.canPay(S)&&view!=='oracle'?'':'none';$('pay').disabled=busy;if(!busy){moonPhase();drumShow();pearlShow();dogsShow()}}
+ const t=L.teethFor(S);$('pay').textContent=`Pay Hades: +${t.teeth} teeth`;$('pay').style.display=paid&&L.canPay(S)&&view!=='oracle'?'':'none';$('pay').disabled=busy;if(!busy){moonPhase();drumShow();pearlShow();dogsShow()}}
 let sayT;const say=(t,ms=2600)=>{$('msg').textContent=t;clearTimeout(sayT);if(t)sayT=setTimeout(()=>{$('msg').textContent=''},ms)};
-function save(){store.set('hades-run',S.dead?null:S);const best=Math.max(store.get('hades-best')||0,S.debt);store.set('hades-best',best)}
+function save(){store.set('hades-run',S.dead?null:S);if(!S.typed)store.set('hades-best',Math.max(store.get('hades-best')||0,S.debt))}
+// the whole amounts, for when 1.24M is not good enough
+$('hud').onclick=e=>{if(e.target.closest('#debt'))say(`You owe ${fmt(L.debtOf(S))}. You have ${fmt(S.coins-(unseen?unseen.coins:0))}.`,4500)};
 
 // ---------- tapping fingers when you're in trouble ----------
 let nextTap=0,tapStep=0,shake=0;
@@ -573,7 +685,7 @@ function tapping(n){const d=L.debtOf(S);if(busy||S.dead||S.round!==3||S.spins>2|
 // first: when the first column lands, gap: how long until the next one, both in ms at full speed
 async function roll(grid,cols,first,gap,land,beat){hot=null;
  const k=tempo,old=painted[0],falls={},t0=performance.now(),last=(first+gap*(cols.length-1))/k;let still=0,t=0;
- cols.forEach((c,i)=>{const ms=(first+gap*i)/k,rows=Math.max(4,Math.round(ms*k*.009)),four=g=>[0,1,2,3].map(y=>g[y*5+c]);falls[c]={ms,rows,left:rows,strip:[...four(grid),...Array.from({length:rows-4},()=>L.cell(S,true)),...four(old)]}});
+ cols.forEach((c,i)=>{const ms=(first+gap*i)/k,rows=Math.max(4,Math.round(ms*k*.009)),four=g=>[0,1,2,3].map(y=>g[y*5+c]);falls[c]={ms,rows,left:rows,strip:[...four(grid),...Array.from({length:rows-4},()=>L.filler(S)),...four(old)]}});
  for(;;){for(const c in falls){const f=falls[c];f.left=t<f.ms?f.rows*(1-t/f.ms):-.06*Math.sin(Math.min(1,(t-f.ms)/130)*Math.PI)}
   while(still<cols.length&&t>=falls[cols[still]].ms)land(still++);
   if(beat)beat(t*k);if(t>last+130)break;paint(grid,null,falls);await frame();t=performance.now()-t0}
@@ -588,7 +700,11 @@ async function animate(res){
  for(let i=0;i<res.slaps.length;i++)await krakenSlap(res.slaps[i],(res.slaps[i+1]||base).grid);
  for(let i=0;i<pre.length;i++)await PRE[pre[i].kind](pre[i],(pre[i+1]||first).grid);
  if(deer)await deer;
+ if(first.wins.length||res.steps.some(s=>s.wins.length)){if(res.gears){sfx('gears');say('The gears catch: every line goes off twice.',3000);await pace(420/tempo)}else if(res.first){sfx('blood');say('First Blood: every line goes off twice.',3000);await pace(320/tempo)}}
  await animateWins(res);
+ if(res.grew){sfx('star');say(`The star grows: everything pays ${xT(1+(1+L.STARRY*S.star)*L.has(S,'star'))}.`,3400)}
+ if(res.steam){sfx('steam');say('The engine picks up speed: every symbol is worth more.',3400)}
+ if(res.ixion){sfx('wheel',{when:res.steam?.6:0});say(res.steam?'Engine and wheel both speed up: symbols and lines pay more.':'The wheel spins faster: every line pays more.',3400)}
  if(res.pearl){sfx('pearl');sfx('tooth',{when:.5});say('The pearl drops: +1 tooth.')}
  if(res.shield){sfx('aegis');say('Aegis: that spin is free.')}
  if(res.leak){sfx('bite');say(`The box bites: -${fmt(res.leak)} coins.`)}
@@ -601,7 +717,7 @@ async function hindRun(){const t0=performance.now(),ms=1350/tempo;say('The Golde
  while(k<1){k=Math.min(1,(performance.now()-t0)/ms);const b=k*3%1,up=k<1?Math.sin(Math.PI*b):0;doe.position.set(-2.1+4.2*k,1.18+.36*up,.62);doe.rotation.z=.30*Math.cos(Math.PI*b);await frame()}doe.visible=false}
 // Storm Cloud: lightning runs along a whole row and leaves one symbol behind
 async function stormRow(k,after){const g=gridT.userData.g,y=k.row*100+50;say('The Storm Cloud breaks!');sfx('thunder');buzz([50,40,40]);shake=1;
- for(let f=0;f<7;f++){paint(f<3?k.grid:after);g.save();g.beginPath();g.rect(0,0,500,400);g.clip();g.fillStyle=f%2?'rgba(255,255,220,.10)':'rgba(255,255,220,.55)';g.fillRect(0,y-50,500,100);if(f<5)for(let i=0;i<5;i++)if((i+f)%2)zap(i*100+50+rand(-20,20),-10,i*100+50,y,5);g.restore();zap(-10,y+rand(-14,14),510,y+rand(-14,14),9-f);await wait(62/Math.sqrt(tempo))}
+ for(let f=0;f<7;f++){paint(f<3?k.grid:after);g.save();g.beginPath();g.rect(0,0,500,400);g.clip();g.fillStyle=f%2?'rgba(255,255,220,.10)':calmer?'rgba(255,255,220,.14)':'rgba(255,255,220,.55)';g.fillRect(0,y-50,500,100);if(f<5)for(let i=0;i<5;i++)if((i+f)%2)zap(i*100+50+rand(-20,20),-10,i*100+50,y,5);g.restore();zap(-10,y+rand(-14,14),510,y+rand(-14,14),9-f);await wait(62/Math.sqrt(tempo))}
  paint(after);await wait(140/tempo)}
 // Theatre Mask: one tile turns round and is somebody else
 async function dressUp(k,after){const g=gridT.userData.g,[c,,i]=k.to[0],x=c%5*100,y=(c/5|0)*100,t0=performance.now(),ms=330/tempo;sfx('mask',{pan:(c%5-2)*.25});for(;;){const u=Math.min(1,(performance.now()-t0)/ms),w=Math.abs(Math.cos(u*Math.PI))*100;paint(k.grid);g.save();g.fillStyle='#17100b';g.fillRect(x,y,100,100);g.drawImage(u<.5?tiles[k.grid[c].i]:tiles[i],x+50-w/2,y,w,100);g.strokeStyle='#c45cff';g.lineWidth=7;g.globalAlpha=Math.sin(Math.PI*u)*.9+.1;g.strokeRect(x+4,y+4,92,92);g.restore();gridT.needsUpdate=true;if(u===1)break;await frame()}
@@ -613,6 +729,8 @@ async function vineGrow(k,after){const g=gridT.userData.g,[c,f,i]=k.to[0],a=f>=0
    for(let q=1;q<6;q++){const t=q/6;if(t>e)break;const z=p(t,s),r=Math.min(1,(e-t)*5)*13,d=(q+s)%2?1:-1;g.save();g.translate(...z);g.rotate(Math.atan2(dy,dx)+d*1.1);g.fillStyle=q%2?'#5fae3e':'#3f8a30';g.strokeStyle='rgba(8,20,4,.7)';g.lineWidth=1.6;g.beginPath();g.moveTo(0,0);g.quadraticCurveTo(r*.7,-r*.75,r*1.7,0);g.quadraticCurveTo(r*.7,r*.75,0,0);g.fill();g.stroke();g.restore()}}
   g.globalAlpha=u;g.strokeStyle='#8be05a';g.lineWidth=7;g.strokeRect(b[0]-46,b[1]-46,92,92);g.restore();gridT.needsUpdate=true;if(u===1)break;await frame()}
  await wait(90/tempo);paint(after)}
+// Nepenthe: the line you won with nods off and wakes up as your best symbol
+async function dream(k,after){const g=gridT.userData.g,t0=performance.now(),ms=520/tempo;say('Nepenthe: forget those, have these.',2600);sfx('mask',{rate:.8});for(;;){const u=Math.min(1,(performance.now()-t0)/ms),w=Math.abs(Math.cos(u*Math.PI))*100;paint(k.grid);g.save();for(const[c,,i]of k.to){const x=c%5*100,y=(c/5|0)*100;g.fillStyle='#17100b';g.fillRect(x,y,100,100);g.drawImage(tiles[u<.5?k.grid[c].i:i],x+50-w/2,y,w,100);g.strokeStyle='#ff4a3a';g.lineWidth=7;g.globalAlpha=Math.sin(Math.PI*u)*.9+.1;g.strokeRect(x+4,y+4,92,92);g.globalAlpha=1}g.restore();gridT.needsUpdate=true;if(u===1)break;await frame()}paint(after)}
 const PRE={luck:(k,a)=>luckTurn(k,a),storm:stormRow,mask:dressUp,vine:vineGrow};
 // War Hammer: the winning tiles are smashed to bits and whatever is above them drops into the gap
 async function hammerFall(before,step){const g=gridT.userData.g,gone=new Set(step.smash),bits_=step.smash.flatMap(k=>[0,1,2,3,4,5].map(j=>({k,i:before[k].i,sx:j%3*33.3,sy:(j/3|0)*50,vx:(j%3-1)*150+rand(-60,60),vy:-190+(j/3|0)*70+rand(-60,40),r:rand(-5,5)})));
@@ -674,28 +792,28 @@ const mid=c=>[c.reduce((a,k)=>a+k%5*100+50,0)/c.length,c.reduce((a,k)=>a+(k/5|0)
 // Thunderclap: a bolt hits one column and sets it spinning again
 async function thunderStrike(before,x,after){
  say('Thunderclap!');sfx('thunder',{pan:(x-2)*.2});buzz([60,40,30]);shake=1;
- for(let f=0;f<5;f++){paint(before);const g=gridT.userData.g;g.fillStyle=f%2?'rgba(255,255,220,.12)':'rgba(255,255,220,.6)';g.fillRect(x*100,-16,100,432);zap(x*100+50+Math.random()*30-15,-16,x*100+50,410,9);await wait(65)}
+ for(let f=0;f<5;f++){paint(before);const g=gridT.userData.g;g.fillStyle=f%2?'rgba(255,255,220,.12)':calmer?'rgba(255,255,220,.15)':'rgba(255,255,220,.6)';g.fillRect(x*100,-16,100,432);zap(x*100+50+Math.random()*30-15,-16,x*100+50,410,9);await wait(65)}
  await roll(after,[x],405,0,()=>{})}
-// last spin's echoes: blue ghosts rise where the win was, and pay once more
-async function echoBack(list,pay){
- const g=gridT.userData.g,at={},sum=list.reduce((a,e)=>a+e.v,0);list.forEach(e=>e.c.forEach(k=>at[k]=e.i));say(`Echo: +${fmt(sum)}`);sfx('ghost');
- for(let f=0;f<=14;f++){paint(S.grid,[]);g.save();g.beginPath();g.rect(0,0,500,400);g.clip();for(const k in at)for(let j=0;j<3;j++){const u=f/14-j*.16;if(u<=0)continue;const z=100*(.9+u*.55),x=k%5*100+50,y=(k/5|0)*100+50;g.globalAlpha=Math.max(0,Math.sin(Math.PI*Math.min(1,u*1.05)))*(j?.45:1);g.drawImage(ghostT(at[k]),x-z/2,y-z/2,z,z)}g.restore();gridT.needsUpdate=true;if(f===5){pay(sum);sfx('coin');sfx('coin',{when:.07});spill(6,.35);punch(1.2);shake=Math.min(1,shake+.35)}await wait(52)}}
+// what a special tile just gave you, written over it
+function lift(w,grid){const g=gridT.userData.g,of=s=>w.c.filter(k=>grid[k].s===s),put=(k,t,col)=>{const x=k%5*100+50,y=(k/5|0)*100+40,z=Math.min(40,88/EMS(t));g.save();g.shadowColor='#000';g.shadowBlur=8*TILE;LETTER(g,t,x,y,z,'#1a0a04',{thick:.22});g.shadowBlur=0;LETTER(g,t,x,y,z,col,{thick:.05});g.restore()};
+ if(w.up){const l=of('golden');l.forEach(k=>put(k,'+'+fmt(w.up/l.length),'#ffe27a'))}if(w.carved)of('carved').forEach(k=>put(k,`+${Math.round(L.CARVE*100)}%`,'#fff6dc'));if(w.trib){const l=of('tribute');l.forEach(k=>put(k,'+'+brief(w.trib/l.length),'#ffd23d'))}gridT.needsUpdate=true}
 // several wins in one spin build on each other: the next note up, more coins, harder drums, less and less time to breathe, then it all pays out
-let party=0;const WINCOL=['#ffd23d','#ffd23d','#ffc52e','#ffb224','#ffa01c','#ffba48','#ffdc8c','#fff4d2'],MARKS=['gold','ember','echo','tooth'];
-let grown=1,sum='';const ems=t=>[...t].reduce((a,c)=>a+('.,'.includes(c)?4:6),0)/7,tally=v=>{sum='+'+fmt(v);$('win').textContent=sum},fits=()=>{const w=RENDER.size()[0];return Math.min(grown,Math.max(w-272,w*.6)/(ems(sum||'+0')*35))};
+let party=0,counting=false;document.addEventListener('pointerdown',()=>{if(counting)rush=6},true);const WINCOL=['#ffd23d','#ffd23d','#ffc52e','#ffb224','#ffa01c','#ffba48','#ffdc8c','#fff4d2'],MARKS=[['golden','gold'],['ember','ember'],['tooth','tooth'],['carved','carve'],['tribute','tribute']];
+let grown=1,sum='';const tally=v=>{sum='+'+fmt(v);$('win').textContent=sum},fits=()=>{const w=RENDER.size()[0];return Math.min(grown,Math.max(w-324,w*.5)/(EMS(sum||'+0')*84))};
 const punch=k=>{const w=$('win'),g=fits();w.style.transform=`scale(${g})`;if(w.animate)w.animate([{transform:`scale(${k*g})`},{transform:`scale(${g})`}],{duration:280,easing:'cubic-bezier(.2,1.5,.4,1)'})};
-function hitWin(n,w,grid){const pan=(w.c.reduce((a,k)=>a+k%5,0)/w.c.length-2)*.25,hard=Math.min(1,(n-1)/8);
+function hitWin(n,w,grid){if(w.go)sfx('echo',{v:.7,rate:1+w.go*.06});const pan=(w.c.reduce((a,k)=>a+k%5,0)/w.c.length-2)*.25,hard=Math.min(1,(n-1)/8);
  sfx('win'+String(n<=12?n-1:10+n%2).padStart(2,'0'),{pan:pan*.6,v:.92+hard*.38});for(let i=0;i<1+(n>2)+(n>4)+(n>7);i++)sfx('coin',{when:i*.045,pan:pan+rand(-.3,.3),v:.8+hard*.7,rate:1+hard*.12});
  if(n>1)sfx('hit'+Math.min(4,n>>1),{v:.55+hard*.75});if(n>3)sfx('zill',{v:.8+hard*.6,pan:n%2?.5:-.5});
- MARKS.filter(m=>w.c.some(k=>grid[k].s===m)).forEach(m=>sfx(m,{when:.05,pan,v:n>6?.6:1}));
+ MARKS.filter(m=>w.c.some(k=>grid[k].s===m[0])).forEach(m=>sfx(m[1],{when:.05,pan,v:n>6?.6:1}));
  spill(Math.min(10,2+n),.15+hard*.55);grown=1+hard*.5;punch(1.12+hard*.3);$('win').style.color=WINCOL[Math.min(WINCOL.length-1,n-1)];party=performance.now()+500/tempo;shake=Math.min(1,.28+hard*.55);buzz(12+Math.min(40,n*5))}
 // how big the ending is: 1 a line, 2 a few, 3 big, 4 the one you tell people about
-const sizeOf=(n,total)=>{const d=L.debtOf(S);return n>6||total>=d||n>2&&total>=d*.6?4:n>3||total>=d*.5||n>2&&total>=d*.25?3:n>1||total>=d*.25?2:1};
+const sizeOf=(n,total)=>{const d=L.debtOf(S);return total>=d||n>6&&total>=d*.15||n>2&&total>=d*.6?4:n>3||total>=d*.5||n>2&&total>=d*.25?3:n>1||total>=d*.25?2:1};
+const JACKPOT=9800; // as long as its sound, see tools/sounds.py
 async function payout(size,n,lv=0){ // lv: how hard the multiplier landed just before, 0 to 7. Its colour and size stay
  if(size===1){sfx('pour1',{v:.8});spill(5,.3);return}
- if(lv<3)$('win').style.color=WINCOL[size===2?2:size===3?4:7];grown=Math.max(lv?grown:1,[1,1,1.12,1.32,1.55][size]);sfx('fin'+size,{v:[1,1,.75,1.05,1.7][size]});sfx('pour'+(size-1),{when:.08,v:[1,1,.8,1,1.35][size]});punch(1.1+size*.1);shake=Math.min(1,size*.27);party=performance.now()+[0,0,700,1500,3000][size];
+ const jack=size===4&&SOUND.has('jackpot');if(lv<3)$('win').style.color=WINCOL[size===2?2:size===3?4:7];grown=Math.max(lv?grown:1,[1,1,1.08,1.22,1.4][size]);if(jack)pourOn(JACKPOT,calmer?70:135,1.15,sfx('jackpot'));else sfx('pour'+(size-1),{when:.08,v:[1,1,.8,1,1.35][size]});sfx('fin'+size,{v:[1,1,.75,1.05,jack?1.1:1.7][size]});punch(1.1+size*.1);shake=Math.min(1,size*.27);party=performance.now()+[0,0,700,1500,jack?JACKPOT*.92:3000][size];
  if(size===2){rain(20,420,.6);return}
- SOUND.lower(size===4?.25:.5,size===4?3.2:1.6);say(size===4?(n>1?n+' wins! Jackpot!':'Jackpot!'):n>1?n+' wins!':'Big win!');buzz(size===4?[60,50,60,50,60,50,260]:[50,60,160]);rain(size===4?190:60,size===4?2500:1150,size===4?1.15:.85);
+ SOUND.lower(size===4?.25:.5,jack?JACKPOT/1000-1.5:size===4?3.2:1.6);say(size===4?(n>1?n+' wins! Jackpot!':'Jackpot!'):n>1?n+' wins!':'Big win!');buzz(size===4?[60,50,60,50,60,50,260]:[50,60,160]);if(!jack)rain(size===4?190:60,size===4?2500:1150,size===4?1.15:.85);
  for(let i=0;i<size;i++){await wait(size===4?230:150);punch(1.14+i*.05)}}
 // ---------- the multiplier ----------
 // Every win has shown its plain amount by now. Then all the multiplying lands in one go: a number climbs over the reels, runs hotter at every mark it passes and slams into the winnings.
@@ -707,7 +825,7 @@ const bit=(cls,css,keys,ms,easing)=>{const e=document.createElement('i');e.class
 const sparks=(n,x,y,power,col)=>{n=Math.min(n,(window.PHONE?36:70)-$('bits').childElementCount);for(let i=0;i<n;i++){const a=rand(0,6.283),d=power*rand(.4,1),s=rand(4,11)|0,dx=Math.cos(a)*d*1.5,dy=Math.sin(a)*d;
  bit('',`width:${s}px;height:${s}px;background:${i%3?col:'#fff6d8'}`,[{transform:`translate(${x}px,${y}px)`},{transform:`translate(${x+dx*.8}px,${y+dy*.8}px)`,offset:.4},{transform:`translate(${x+dx}px,${y+dy+power*.45}px) scale(0)`}],rand(420,950),'cubic-bezier(.15,.7,.4,1)')}};
 const wave=(x,y,size,col,ms=460)=>bit('ring',`width:${size}px;height:${size}px;border-width:${Math.max(5,size*.035)}px;border-color:${col}`,[{transform:`translate(${x-size/2}px,${y-size/2}px) scale(.12)`,opacity:1},{transform:`translate(${x-size/2}px,${y-size/2}px) scale(1)`,opacity:0}],ms,'cubic-bezier(.1,.7,.4,1)');
-const flash=(o,col)=>{$('flash').style.background=col;anim($('flash'),[{opacity:o},{opacity:0}],340)};
+const flash=(o,col)=>{if(calmer)return;$('flash').style.background=col;anim($('flash'),[{opacity:o},{opacity:0}],340)};
 // beams behind the number, on a dark pool so it reads over the symbols
 let turningRays=null;function beams(col,x,y,size,o){const c=$('rays'),g=c.getContext('2d'),n=12;g.clearRect(0,0,256,256);g.globalCompositeOperation='source-over';
  g.fillStyle=col;for(let i=0;i<n;i++){const a=i/n*6.283,w=i%2?.09:.16;g.beginPath();g.moveTo(128,128);g.lineTo(128+Math.cos(a-w)*150,128+Math.sin(a-w)*150);g.lineTo(128+Math.cos(a+w)*150,128+Math.sin(a+w)*150);g.fill()}
@@ -717,9 +835,9 @@ let turningRays=null;function beams(col,x,y,size,o){const c=$('rays'),g=c.getCon
 let boomNo=0;function calm(id){if(id!==boomNo)return;$('boom').style.display='none';$('rays').style.opacity=0;if(turningRays)turningRays.cancel();turningRays=null}
 const until=t=>wait(Math.max(0,t-performance.now()));
 async function slam(base,total,grid,cells){
- const n=total/base,[w,h]=RENDER.size(),big=Math.min(1.7,h/360),x=w/2,y=h*.56,m=$('mult'),win=$('win'),slow=Math.pow(tempo,-.6),id=++boomNo,lv=n<1?0:heatOf(n),end=timesT(timesOf(n)),col=BLAZE[lv],moves=[];
- const T=(dx,dy,s,r=0)=>`translate(${x+dx}px,${y+dy}px) translate(-50%,-50%) scale(${s}) rotate(${r}deg)`,move=(...q)=>moves.push(anim(m,...q)),top=()=>40+18*fits();
- const put=(t,c,px)=>{m.textContent=t;m.style.color=c;m.style.fontSize=Math.min(px*big,w*.8/ems(t))+'px'};
+ const n=total/base,[w,h]=RENDER.size(),big=Math.min(1.7,h/360),x=w/2,y=h*.56,m=$('mult'),win=$('win'),slow=Math.pow(tempo,-.6)/(rush>1?2.2:1),id=++boomNo,lv=n<1?0:heatOf(n),end=timesT(timesOf(n)),col=BLAZE[lv],moves=[];
+ const T=(dx,dy,s,r=0)=>`translate(${x+dx}px,${y+dy}px) translate(-50%,-50%) scale(${s}) rotate(${r}deg)`,move=(...q)=>moves.push(anim(m,...q)),top=()=>30+34*fits();
+ const put=(t,c,px)=>{m.textContent=t;m.style.color=c;m.style.fontSize=Math.min(px*big*1.7,w*.8/EMS(t))+'px'};
  $('boom').style.display='block';m.style.transform=T(0,0,1);
  if(!lv){ // less than one: no party
   put(end,col,52);move([{transform:T(0,-14,1.25),opacity:0},{transform:T(0,0,1),opacity:1}],160);sfx('stone',{v:.55});hot=col;paint(grid,cells);await wait(430*slow)}
@@ -739,7 +857,7 @@ async function slam(base,total,grid,cells){
  m.textContent='';moves.forEach(q=>q&&q.cancel());win.style.color=col;
  const to=top(),bolts=()=>{const l=cells.map(k=>mid([k]));for(let i=0;i<Math.min(lv-2,l.length);i++){const p=l[Math.random()*l.length|0];zap(250+rand(-60,60),-16,...p,3+lv*.7)}};
  if(!lv){sfx('slap',{v:.35});await count(base,total,220*slow,0);punch(.9);setTimeout(calm,60,id);return 0}
- grown=Math.max(grown,1.04+lv*.085);punch(1.2+lv*.09);if(lv===7)win.className='wild';
+ grown=Math.max(grown,1.04+lv*.085);punch(1.2+lv*.09);if(lv===7&&!calmer)win.className='wild';
  wave(x,to,(.35+lv*.13)*h,col);if(lv>2)wave(x,to,(.6+lv*.2)*h,'#fff6d8',620);if(lv>4)wave(x,to,(.9+lv*.25)*h,col,820);sparks(5+lv*7,x,to,(44+lv*26)*big,col);if(lv>1)flash([0,0,.10,.18,.28,.38,.46,.55][lv],col);
  shake=Math.max(shake,.15+lv*.19);party=performance.now()+300+lv*420;spill(3+lv*5,.25+lv*.13);if(lv>4)rain(lv*12,500+lv*130,.8+lv*.05);
  if(lv>2)sfx('zill',{v:.5+lv*.12});if(lv>3)sfx('hit4',{v:.6+lv*.1});if(lv>4)sfx('thunder',{v:.3+lv*.08});if(lv>5)sfx('slam',{v:.35+lv*.07});buzz(lv<4?14+lv*12:[40,30,40,30,40+lv*25]);
@@ -748,36 +866,37 @@ async function slam(base,total,grid,cells){
 // the winnings run up from one amount to the next
 async function count(from,to,ms,lv,each){const k=Math.max(3,ms/48|0),t0=performance.now();for(let i=1;i<=k;i++){const u=i/k;tally(from+(to-from)*(1-Math.pow(1-u,1.8)));if(lv&&(i%2||lv>3))sfx('coin',{v:.4+lv*.08,rate:.95+u*.35,pan:rand(-.35,.35)});if(each)each(i);await until(t0+ms*i/k)}}
 async function animateWins(res){
- let shown=0,n=0,was=null,lv=0;const all=res.steps.reduce((a,s)=>a+s.wins.length,0),size=sizeOf(all,res.total),last=res.steps.filter(s=>s.wins.length).pop(),paid=res.steps.reduce((a,s)=>a+s.total,0),lit=last&&last.wins.flatMap(w=>w.c);$('win').style.color=WINCOL[0];$('win').className='';grown=1;$('win').style.transform='';
+ let shown=0,n=0,was=null,lv=0;const all=res.steps.reduce((a,s)=>a+s.wins.length,0),size=sizeOf(res.steps.reduce((a,s)=>a+s.wins.reduce((b,w)=>b+(w.go?.34:1),0),0),res.total+(res.trib||0)),last=res.steps.filter(s=>s.wins.length).pop(),paid=res.steps.reduce((a,s)=>a+s.total,0),lit=last&&last.wins.flatMap(w=>w.c);$('win').style.color=WINCOL[0];$('win').className='';grown=1;$('win').style.transform='';
  // the purse beside the reels keeps up with what you have been shown
- const kept=res.total?1-(res.locked||0)/res.total:1,purse=()=>{if(unseen){unseen.coins=Math.max(0,Math.round((res.total-shown)*kept));hud()}},end=res.steps[res.steps.length-1],beast=L.has(S,'horn')?S.mino:-1;let met=false,lit0=null;
- for(const step of res.steps){if(step.bolt!==undefined&&was)await thunderStrike(was,step.bolt,step.grid);if(step.smash&&was){if((res.caught||[]).length&&!res.grabbed){res.grabbed=true;webs=[...new Set([...webs,...res.caught])];sfx('web');paint(was,lit0);await wait(260/tempo)}await hammerFall(was,step)}was=step.grid;paint(step.grid);if(step.label&&step.bolt===undefined&&!step.smash){sfx({Whirlpool:'whirl',Tide:'tide','Drunk reels':'drunk'}[step.label]||'page');say(step.label);await wait(450)}
+ let given=0;rush=1;counting=true;const kept=res.total?1-(res.locked||0)/res.total:1,purse=()=>{if(unseen){unseen.coins=Math.max(0,Math.round((res.total-shown)*kept+(res.trib||0)-given));hud()}},end=res.steps[res.steps.length-1],beast=L.has(S,'horn')?S.mino:-1;let met=false,lit0=null;
+ for(const step of res.steps){if(step.bolt!==undefined&&was)await thunderStrike(was,step.bolt,step.grid);if(step.smash&&was){if((res.caught||[]).length&&!res.grabbed){res.grabbed=true;webs=[...new Set([...webs,...res.caught])];sfx('web');paint(was,lit0);await wait(260/tempo)}await hammerFall(was,step)}was=step.grid;if(step.cure){paint(step.cure.grid);await pace(200/tempo);await dream(step.cure,step.grid)}paint(step.grid);if(step.label&&step.bolt===undefined&&!step.smash){sfx({Whirlpool:'whirl',Tide:'tide','Drunk reels':'drunk'}[step.label]||'page');say(step.label);await wait(450)}
   const chain=L.has(S,'chain');let from=null;
-  for(const w of step.wins){n++;paint(step.grid,w.c);if(chain&&from){const p=[mid(from),...(w.c.length>5?[mid(w.c)]:w.c.map(c=>mid([c])))];for(let i=1;i<p.length;i++)zap(...p[i-1],...p[i],5);sfx('zap',{rate:1+n*.03})}from=w.c;shown+=w.base;tally(shown);purse();
-   hitWin(n,w,step.grid);if(w.echo)say('Echo! It pays again next spin.');else if(beast>=0&&!met&&w.c.some(k=>Math.abs(k%5-beast%5)<2&&Math.abs((k/5|0)-(beast/5|0))<2)){met=true;sfx('bull');say('Right beside the Minotaur: 4x!')}else if(n>1)say(n+' wins!');await wait(Math.max(all>8?80:150,300*Math.pow(.87,n-1))/tempo)}
-  if(step.wins.length){lit0=step.wins.flatMap(w=>w.c);paint(step.grid,lit0);await wait(120/tempo)}}
+  for(const w of step.wins){n++;hot=w.go?'#8fd0ff':null;paint(step.grid,w.c);lift(w,step.grid);if(chain&&from&&!w.go){const p=[mid(from),...(w.c.length>5?[mid(w.c)]:w.c.map(c=>mid([c])))];for(let i=1;i<p.length;i++)zap(...p[i-1],...p[i],5);sfx('zap',{rate:1+n*.03})}from=w.c;shown+=w.base;given+=w.trib||0;tally(shown);purse();
+   hitWin(n,w,step.grid);if(w.trib)say(`Tribute: +${fmt(w.trib)} coins.`);else if(w.up&&!w.go)say(`${L.ICONS[w.icon]} pay${w.icon<2?'':'s'} +${fmt(w.up)} more for good.`);else if(w.go)say(`Again! ${n} wins!`);else if(beast>=0&&!met&&w.c.some(k=>Math.abs(k%5-beast%5)<2&&Math.abs((k/5|0)-(beast/5|0))<2)){met=true;sfx('bull');say('Right beside the Minotaur: 4x!')}else if(n>1)say(n+' wins!');await pace(Math.max(all>30?45:all>16?60:all>8?80:150,300*Math.pow(.87,n-1))/tempo)}hot=null;
+  if(step.wins.length){lit0=step.wins.flatMap(w=>w.c);paint(step.grid,lit0);await pace(120/tempo)}}
  if(res.crown){sfx('crown');say(`Your best win yet! The wreath pays it ${res.crown}x.`,3400)}
  if(last){const flat=Math.abs(paid-shown)<.5,mild=flat||heatOf(paid/shown)<3;if(size===4&&mild){sfx('rise');await wait(820)}
   if(!flat){const seen_=end.smash?[]:lit;paint(end.grid,seen_);lv=await slam(shown,paid,end.grid,seen_)}shown=paid;purse()}
- if(res.echoes&&res.echoes.length)await echoBack(res.echoes,v=>{shown+=v;tally(shown);purse()});
  paint(last?end.grid:S.grid,last&&!end.smash?lit:null);
- if(res.total)tally(res.total);else $('win').textContent='';if(unseen){unseen.coins=0;hud()}
+ if(res.total)tally(res.total);else $('win').textContent='';if(res.trib){sfx('tribute');sfx('pour1',{when:.1,v:.8});say(`Tribute: +${fmt(res.trib)} coins.`,3000);spill(8,.4);await count(res.total,res.total+res.trib,260/tempo,2);punch(1.2)}counting=false;if(unseen){unseen.coins=0;hud()}
  if(res.total)await payout(size,all,lv);
  if(res.teeth){sfx(res.teeth>1?'teeth':'tooth',{when:.1});say(`+${res.teeth} teeth`)}if(res.extra){for(let i=0;i<Math.min(3,res.extra);i++)sfx('dog',{when:i*.4,rate:1-i*.08});say(`Cerberus eats: +${res.extra} spin${res.extra>1?'s':''}`)}
  if((res.caught||[]).length){webs=res.caught;if(!res.grabbed)sfx('web',{when:.1});paint(end.grid,last&&!end.smash?lit:null);res.hush=true}}
 async function pull(){
- if(busy)return;audio();if(view==='oracle'&&chosen>=0)return takeShard();if(view!=='machine')return go('machine');look.yaw=look.pitch=0;if(S.spins<1){if(L.canLook(S)||stuck()){S.looked=true;picking=false;await finishRound()}return}
- picking=false;busy=true;$('card').style.display='none';say('');$('win').textContent='';
+ if(busy)return;audio();shutOff();if(view==='oracle'&&chosen>=0)return takeShard();if(view!=='machine')return go('machine');look.yaw=look.pitch=0;if(S.spins<1){if(L.canLook(S)||stuck()){S.looked=true;picking=false;await finishRound()}return}
+ picking=false;busy=true;$('card').style.display='none';say('');noWin();
  const res=L.spin(S);hide(res);hud();save();
  await animate(res);unseen=null;moonPhase();if(L.has(S,'fullmoon')&&L.moonLit(S)===4&&S.spins>0)sfx('moon'),say(`The moon is full. Next spin pays ${1+2*L.has(S,'fullmoon')}x.`);
- busy=false;hud();
- if(S.spins===0){if(L.canLook(S))say('Out of spins. Use Owl Eyes, or tap DONE.');else if(stuck())say(STUCK,6000);else await finishRound()}}
+ busy=false;hud();explain(res);
+ if(S.spins===0){if(L.canLook(S))say('Out of spins. Use Owl Eyes, or tap Done.');else if(stuck())say(STUCK,6000);else await finishRound()}}
+// once it is over, the number can be tapped
+const explain=res=>{if(res.total||res.trib){lastRes=res;$('win').classList.add('ask')}};
 async function lookAgain(x){
  if(S.held&&S.held.x===x)return say('That column is stone.');const res=L.secondLook(S,x);picking=false;if(!res)return hud();
- busy=true;say('');$('win').textContent='';hide(res);hud();save();
+ busy=true;say('');noWin();hide(res);hud();save();
  sfx('hoot');const run=whirr(.8);await roll(res.steps[0].grid,[x],672,0,()=>{run.stop(.09);sfx('stop'+(x+1),{pan:-.5+x*.25})});
  webs=(S.web||[]).map(q=>q.k);await animateWins(res);unseen=null;
- busy=false;hud();if(res.locked){sfx('lock');say(`The Sunken Chest locks away ${fmt(res.locked)}.`)}if(S.spins===0){if(stuck())say(STUCK,6000);else await finishRound()}}
+ busy=false;hud();explain(res);if(res.locked){sfx('lock');say(`The Sunken Chest locks away ${fmt(res.locked)}.`)}if(S.spins===0){if(stuck())say(STUCK,6000);else await finishRound()}}
 // Medusa's Head: stone runs down the column you picked
 async function turnStone(x){
  picking=false;gazing=true;if(!L.freeze(S,x)){gazing=false;return hud()}
@@ -785,14 +904,16 @@ async function turnStone(x){
  for(let f=0;f<=F;f++){const y=f/F*400;paint(S.grid);g.save();g.beginPath();g.rect(x*100,0,100,y);g.clip();for(let k=0;k<4;k++)g.drawImage(stoneT[S.grid[k*5+x].i],x*100,k*100,100,100);g.restore();const e=g.createLinearGradient(0,y-26,0,y+60);e.addColorStop(0,'rgba(120,255,90,0)');e.addColorStop(.3,'rgba(190,255,150,.85)');e.addColorStop(1,'rgba(60,200,40,0)');g.fillStyle=e;g.fillRect(x*100,Math.max(0,y-26),100,86);gridT.needsUpdate=true;await wait(46)}
  gazing=false;paint(S.grid);shake=.7;sfx('stone',{pan:(x-2)*.25});buzz(60);busy=false;hud();say('Stone. It stays until your spins refill.')}
 async function finishRound(){
- busy=true;hud();await wait(700);
- const forced=L.donRoll(S);if(forced==='forced')await don();
+ busy=true;hud();await wait(gush?2600:700);
+ const forced=L.donRoll(S);if(forced==='forced'){shutOff();await don()}
  else if(forced){sfx('slam',{v:.5});sfx('cad',{when:.35});dressMachine();save();say('Caduceus turns Hades away, then shatters.');await wait(1800)}
  const r=L.endRound(S);
- if(r==='round'){say(`Round ${S.round}. Your spins refill.`);sfx('lever',{v:.55});save();busy=false;paint(S.grid);hud();eagle();return}
- busy=false;save();hud();await deadline()}
+ if(r==='round'){say(`Round ${S.round}. Your spins refill.`);sfx('lever',{v:.55});save();paint(S.grid);hud();if(S.broke.length){await wait(900);await worn()}busy=false;hud();eagle();return}
+ shutOff();busy=false;save();hud();await deadline()}
+// baskets that just wore out
+async function worn(){if(!S.broke.length)return;const l=S.broke.splice(0);sfx('break');dressMachine();webbed();paint(S.grid);save();say(`Worn out: ${l.map(id=>L.RELICS[id].n).join(', ')}.`,3400);await wait(1500)}
 async function don(){
- go('window');score='doom';await wait(350);await armTo(POSE.up,420,.13,.06,1.5);await armTo(POSE.slam,100,0,0,1,k=>k*k);sfx('slam');sfx('snuff',{when:.25});sfx('growl',{when:.9});buzz([180,60,90]);shake=1;torches.forEach(t=>t.off=true);say('HADES SLAMS HIS FIST. DOUBLE OR NOTHING.');await wait(1900);armTo(POSE.rest,500,.20,.04,2.2);
+ go('window');score='doom';await wait(350);await armTo(POSE.up,420,.13,.06,1.5);await armTo(POSE.slam,100,0,0,1,k=>k*k);sfx('slam');sfx('snuff',{when:.25});sfx('growl',{when:.9});buzz([180,60,90]);shake=1;torches.forEach(t=>t.off=true);say('Hades slams his fist: double or nothing.');await wait(1900);armTo(POSE.rest,500,.20,.04,2.2);
  relicsDead=true;trinkets.forEach(t=>t.visible=false);go('machine');sfx('dead');say('Your relics go dead...');await wait(1200);
  const r=L.doubleOrNothing(S);save();sfx('lever',{pan:.35});const run=whirr();let hits=0;await roll(r.grid,[0,1,2,3,4],1615,155,c=>{sfx('stop'+(c+1),{v:1.2,pan:-.5+c*.25});buzz(20);if(c===4)run.stop(.1)},t=>{while(hits<4&&t>=hits*425)sfx('dread',{v:.8+hits++*.1})});
  paint(r.grid,r.win?r.wins.flatMap(w=>w.c):null);say(r.win?`Doubled. +${fmt(r.stake)}`:`Nothing. Hades takes ${fmt(r.stake)}.`);if(r.win){sfx('fin4');sfx('pour3',{when:.1});SOUND.lower(.2,3);rain(170,2300,1.15);party=performance.now()+2600;punch(1.5);buzz([60,50,60,50,240])}else{sfx('slam',{v:.7});sfx('take',{when:.2});buzz(220)}
@@ -804,8 +925,8 @@ async function deadline(){
  await death()}
 async function death(){
  busy=true;go('window');hud();say('You came up short.');SOUND.hush(1.2);score='off';for(let i=0;i<5;i++){sfx('tap',{pan:-.3+i*.1,v:1+i*.12});await wait(220-i*30)}
- if(L.miss(S)==='phoenix'){sfx('phoenix');score='play';buzz([30,40,120]);say('Phoenix Ash burns. He lets you off. Once.');dressMachine();dressShop();save();busy=false;paint(S.grid);hud();return}
- store.set('hades-run',null);store.set('hades-best',Math.max(store.get('hades-best')||0,S.debt));
+ if(L.miss(S)==='phoenix'){sfx('phoenix');score='play';buzz([30,40,120]);say('Phoenix Ash burns. He lets you off. Once.');dressMachine();dressShop();save();paint(S.grid);hud();if(S.broke.length){await wait(1500);await worn()}busy=false;hud();return}
+ store.set('hades-run',null);save();
  look.yaw=0;look.pitch=.04;document.body.classList.add('dying');say('');
  // lunge: the same arm leaves the ledge, the hand flies at you and clamps on
  hand.forEach(m=>m.visible=false);grip.visible=true;armTo(POSE.choke,260);sfx('grab');const t1=performance.now();let k=0;
@@ -814,9 +935,12 @@ async function death(){
  const t0=performance.now();while(performance.now()-t0<2600){const k=(performance.now()-t0)/2600,sq=Math.min(1,k*5)*.09+Math.sin(k*42)*.012;
   grip.scale.set(1-sq,1,1);grip.position.set((Math.random()-.5)*.012,Math.sin(k*21)*.008+k*.025,0);
   $('fx').style.opacity=Math.min(1,Math.pow(k*1.2,2.4));R.domElement.style.transform=`translate(${(Math.random()-.5)*14*(1-k)}px,${(Math.random()-.5)*14*(1-k)}px)`;await wait(30)}
- const b=$('black');b.style.display='flex';b.innerHTML='';await wait(900);sfx('tartarus');
- b.innerHTML=`<div>WELCOME TO TARTARUS</div><div style="font-size:14px;color:#f0c08a">Debts paid: ${S.debt}</div><button>Try again</button>`;
- b.querySelector('button').onclick=()=>{start(null)}}
+ await tartarus()}
+// how the run went
+const summary=()=>{const b=L.starSymbol(S),q=[['Debts paid',S.debt],['Spins',fmt(S.count)],['Biggest win',brief(S.big||0)],['Best symbol',b>=0?L.ICONS[b]:'none'],['Seed',seedText(S.seed)]];return `<div id="run">${q.map(([a,v])=>`<span>${a}</span><b>${v}</b>`).join('')}</div>${S.relics.length?`<div id="had">${S.relics.map(thumb).join('')}</div>`:''}${S.typed?'<div class="quiet">The seed was typed in, so this one does not count for your best.</div>':''}`};
+async function tartarus(){
+ store.set('hades-run',null);save();shutOff();SOUND.hush(1);score='off';const b=$('black');b.style.display='flex';b.innerHTML='';await wait(900);sfx('tartarus');
+ b.innerHTML=`<h1>Welcome to Tartarus</h1>${summary()}<div class="many"></div>`;b.lastChild.append(press('Try again',()=>{start(null)}),press('Main menu',()=>{b.style.display='none';resetRoom();busy=false;S=L.newState({key:won()});L.stock(S);dressShop();dressMachine();paint(S.grid);go('machine');toTitle()}))}
 async function payNow(){
  if(busy||!L.canPay(S))return;audio();busy=true;$('card').style.display='none';go('window');hud();await wait(900);
  sfx('arm',{pan:-.2});await armTo(POSE.give,950,.15,.08);say('Drop it in.');win.updateWorldMatrix(true,true);const palm=win.worldToLocal(wrist.localToWorld(V3(-.004,.055,.140)));
@@ -825,29 +949,37 @@ async function payNow(){
  await wait(300);for(let k=1;k<=8;k++){setPose(between(POSE.give,POSE.fist,k/8));if(k===5)drops.forEach(c=>win.remove(c));if(k===3)sfx('fist');await wait(30)}await wait(150);sfx('arm',{pan:-.4,rate:.9});await armTo(POSE.hold,520,0,.05);await armTo(POSE.rest,480,.05,.03,2.6);
  const r=L.pay(S);if(!r){busy=false;return hud()}
  sfx('teeth');if(r.teeth>5)sfx('teeth',{when:.22,rate:1.1});sfx('growl',{when:.7,v:.45,rate:.94});sfx('grind',{when:1.5,v:.6,pan:.5});say(`Paid ${fmt(r.paid)}. He tosses you ${r.teeth} teeth.`+(r.carry?` ${r.carry} spins carried over.`:''));dressShop();save();paint(S.grid);hud();
- if(r.escaped){busy=false;hud();return elysium()}await wait(1700);
+ if(r.escaped){busy=false;hud();return elysium()}SOUND.cue(S.debt,true);await wait(1700);
  if(r.back){sfx('chest');sfx('pour2',{when:.5});say(`The Sunken Chest opens: +${fmt(r.back)} coins.`);await wait(1700)}
  if(r.washed){sfx('wash');say(`A bottle washes up: +${fmt(r.washed.n)} ${r.washed.k}.`);await wait(1700)}
- if(L.has(S,'notch')){sfx('notch');say(`One more notch: every win pays ${+(1+.3*S.notch*L.has(S,'notch')).toFixed(1)}x.`);await wait(1300)}
+ if(S.broke.length)await worn();
+ if(L.has(S,'notch')){sfx('notch');say(`One more notch: every win pays ${xT(1+S.edge*L.has(S,'notch'))}.`);await wait(1300)}
  if(L.has(S,'torch')){eagle();await wait(1500)}busy=false;visit('oracle')}
-function elysium(){SOUND.hush(.5);score='off';sfx('elysium');setTimeout(()=>{if(score==='off'&&!S.dead)score='play'},9000);const p=$('panel');p.innerHTML='<h1 style="color:#ffd23d">ELYSIUM</h1><div>Fifteen debts cleared. Hades releases you.</div><button>Go back for endless mode</button>';p.style.background='radial-gradient(#7a5a10,#0b0807)';p.style.display='flex';rain(60,2600,1);
- p.querySelector('button').onclick=()=>{S.endless=true;store.set('hades-won',true);save();p.style.display='none';p.style.background='';if(S.offer)visit('oracle');else go('machine')}}
-$('spin').onclick=pull;const stare=()=>{if(busy)return;audio();picking=picking==='stone'?false:'stone';say(picking?'Tap a column to turn it to stone.':'');hud()};$('stare').onclick=stare;$('cut').onclick=()=>{if(!busy){audio();say('');pickCut();hud()}};
+function elysium(){const first=!won()&&!S.typed;if(!S.typed){store.set('hades-won',true);S.open=true;save()}shutOff();SOUND.hush(.5);score='off';sfx('elysium');setTimeout(()=>{if(score==='off'&&!S.dead)score='play'},9000);rain(60,2600,1);
+ const done=()=>{shutPanel();S.endless=true;save();SOUND.cue(S.debt,true)},p=page('',`<h1 style="margin:0;font-size:64px;line-height:.9;font-weight:normal;color:#ffd23d">Elysium</h1><div>Fifteen debts cleared. Hades lets you go.${first?' From now on the Key to the Underworld can turn up in his shop.':''}</div>${summary()}`,[['Keep going: endless debts',()=>{done();if(S.offer)visit('oracle');else go('machine')}],['Main menu',()=>{done();toTitle()}]]);p.style.background='radial-gradient(#7a5a10,#0b0807)'}
+$('spin').onclick=pull;const stare=()=>{if(busy)return;audio();picking=picking==='stone'?false:'stone';say(picking?'Tap a column to turn it to stone.':'');hud()};$('stare').onclick=stare;$('toss').onclick=tossShards;$('cut').onclick=()=>{if(!busy){audio();say('');pickCut();hud()}};
 $('look').onclick=()=>{if(busy)return;audio();picking=picking==='eyes'?false:'eyes';say(picking?'Tap a column to spin it again.':'');hud()};$('pay').onclick=payNow;$('pick').onclick=()=>visit('oracle');$('hunt').onclick=()=>{if(!busy){audio();say('');pickPrey();hud()}};$('dice').onclick=()=>{if(!busy){audio();picking=false;say('');useDice();hud()}};$('seed').onclick=()=>{audio();eatSeed()};$('push').onclick=()=>{audio();pushDebt()};
 
 // ---------- start ----------
-function start(saved){audio();score='play';S=saved?L.mend(saved):L.newState();if(!saved)L.stock(S);busy=false;sweepUp();bonesShow();relicsDead=false;unseen=null;
- $('title').style.display=$('black').style.display='none';$('fx').style.opacity=0;R.domElement.style.transform='';hand.forEach(m=>m.visible=true);grip.visible=false;document.body.classList.remove('dying');setPose(POSE.rest);armLive(false);torches.forEach(t=>t.off=false);
- dressShop();dressMachine();webbed();paint(S.grid);$('win').textContent='';go('machine');say('Drag to look around. Tap things to walk over.');save();
+// put the room back the way it was before he grabbed you
+function resetRoom(){$('fx').style.opacity=0;R.domElement.style.transform='';hand.forEach(m=>m.visible=true);grip.visible=false;document.body.classList.remove('dying');setPose(POSE.rest);armLive(false);torches.forEach(t=>t.off=false)}
+function start(saved,seed){audio();shutPanel();score='play';S=saved?L.mend(saved):L.newState({seed,key:won()});if(!saved)L.stock(S);busy=false;sweepUp();bonesShow();relicsDead=false;unseen=null;
+ $('title').style.display=$('black').style.display='none';resetRoom();SOUND.cue(S.debt);
+ dressShop();dressMachine();webbed();paint(S.grid);noWin();go('machine');say('Drag to look, tap to walk.');save();
  if(stuck())say(STUCK,6000);else if(S.spins===0&&!L.canLook(S)){if(S.round===3)deadline();else finishRound()}else if(S.offer)visit('oracle')}
-const saved=store.get('hades-run'),best=store.get('hades-best')||0;
-$('cont').style.display=saved?'':'none';$('cont').onclick=()=>start(saved);$('new').onclick=()=>start(null);
-if(best)$('best').textContent='Best: '+best+' debts paid'+(store.get('hades-won')?' · Elysium reached':'');
+// the title: what is saved, and how far you ever got
+function toTitle(){SOUND.cue((store.get('hades-run')||{debt:0}).debt);if(!S.dead&&S.count+S.debt+S.relics.length>0)save();$('cont').style.display=store.get('hades-run')?'':'none';const best=store.get('hades-best')||0;$('best').textContent=best?`Best: ${best} debt${best>1?'s':''} paid${won()?' · Elysium reached':''}`:'';$('title').style.display='flex';$('card').style.display='none';look.yaw=look.pitch=0;if(score==='off')score='play'}
+const ending=()=>{const r=store.get('hades-run');return r&&(r.count||r.debt)?r:null};
+$('cont').onclick=()=>{const r=store.get('hades-run');if(r)start(r)};
+$('new').onclick=()=>{const r=ending();if(!r)return start(null);page('New run?',`<div>You still have a run going on debt ${r.debt+1}. A new one wipes it.</div>`,[['Start over',()=>start(null)],['Keep it',shutPanel]])};
+$('sow').onclick=()=>{const p=page('Use a seed',`<input id="code" maxlength="14" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" spellcheck="false"><div style="max-width:560px">The same seed always gives you the same run: reels, shop, shards, all of it. A run from a typed seed does not count for your best and unlocks nothing.${ending()?' It also wipes the run you have going.':''}</div>`,[['Start',()=>{const t=L.cleanSeed($('code').value);if(t)start(null,t);else $('code').focus()}],['Back',shutPanel]]);$('code').onkeydown=e=>{if(e.key==='Enter')p.querySelector('.many button').click()}};
+$('help2').onclick=()=>openHelp(0);S.count=0;toTitle();
 $('anyway').onclick=()=>$('rot').classList.add('off');
 // phones: whole screen and sideways, where the browser lets us
 const whole=()=>{const e=document.documentElement;if(!window.PHONE||document.fullscreenElement||!e.requestFullscreen)return;try{e.requestFullscreen({navigationUI:'hide'}).then(()=>screen.orientation&&screen.orientation.lock?screen.orientation.lock('landscape'):0).catch(()=>{})}catch(e){}};
-if(window.PHONE)$('rot').classList.add('off');[$('cont'),$('new')].forEach(b=>b.addEventListener('click',whole));
-if(window.PHONE)setInterval(()=>{$('fps').textContent=(RENDER.speed.fps||'..')+' fps '+RENDER.speed.lines()+'p'},1000);
+if(window.PHONE)$('rot').classList.add('off');[$('cont'),$('new'),$('sow')].forEach(b=>b.addEventListener('click',whole));
+setInterval(()=>{const v=RENDER.speed;$('fps').textContent=showFps&&v?(v.fps||'..')+' fps'+(v.lines?' '+v.lines()+'p':''):''},1000);
+FONT.then(()=>{hud();drumShow()});
 paint(S.grid);dressShop();hud();
 
 // shadows: each light that matters in this view redraws its shadow in turn, one per frame
@@ -867,18 +999,18 @@ let lastN=0;
  if(window.PHONE&&Math.abs(dy)<.0016&&Math.abs(v.pitch+look.pitch-C.rotation.x)<.0016&&Math.hypot(p[0]-C.position.x,p[1]-C.position.y,p[2]-C.position.z)<.0025){C.position.set(...p);C.rotation.y=v.yaw+look.yaw;C.rotation.x=v.pitch+look.pitch}
  torches.forEach((o,i)=>{const k=Math.sin(n/90+i*2)*.5+Math.sin(n/37+i)*.5;o.f.visible=!o.off;o.f.scale.y=1+k*.1;o.l.intensity=o.off?.08:.8+k*.12});
  lamp.intensity=torches[0].off?.25:.85+Math.sin(n/90)*.07+Math.sin(n/37)*.05+Math.random()*.04;
- const wild=n<party,chase=Math.floor(n/(wild?70:busy?60:220));orbT.value=n/1000;lights.forEach((b,i)=>{const on=(i+chase)%(wild?2:4)===0;b.material.emissiveIntensity=on?wild?2.6:1.5:.05;b.glow.visible=on});
+ const wild=n<party&&!calmer,chase=Math.floor(n/(wild?70:busy?60:220));orbT.value=n/1000;lights.forEach((b,i)=>{const on=(i+chase)%(wild?2:4)===0;b.material.emissiveIntensity=on?wild?2.6:1.5:.05;b.glow.visible=on});
  const near=$('black').style.display==='flex'?0:Math.max(0,Math.min(1,1-(Math.hypot(C.position.x+5.45,C.position.z+.6)-1.8)/3));
  ambience(n,near);mood(n);looting(n);
  const br=Math.sin(n/1000/4.6*Math.PI*2);watching(n,ease,near,br);hounding(n,near);heat.value=window.PHONE?1:1+.30*br+.06*Math.sin(n/97);eyeFire.position.y=window.PHONE?(RENDER.life.rise||0)*2.4:0; // his arm stays on the stone, his shoulder goes with his chest
- fires.forEach(f=>f.uniforms.time.value=n/1000);candles.forEach(g=>g.children.forEach(q=>{if(q.userData.face)q.rotation.y=C.rotation.y}));
+ fires.forEach(f=>f.uniforms.time.value=n/1000);candles.forEach(g=>g.children.forEach(q=>{if(q.userData.face)q.rotation.y=C.rotation.y-(g.userData.turn||0)}));
  embers.forEach((e,i)=>{e.position.y+=(.004+(i%4)*.0015)*beats;e.position.x+=Math.sin(n/200+i)*.002;if(e.position.y>2.6)e.position.set(Math.random()*1.5-.75,1.1,.05)});
  back.intensity=back2.intensity=1.5+Math.sin(n/90)*.3+Math.random()*.25;
  eyeGlow.color.setScalar(near>.6?2.2+(window.PHONE?0:Math.max(0,br)*.9):2.0);
  pillars.forEach((pl,i)=>{const u=pl.userData;u.glow.opacity=.6+Math.sin(n/300+i)*.3;if(u.top){u.top.rotation.y=Math.sin(n/900+i)*(u.top.scale.x>1.6?.22:.55);u.top.position.y=u.y+Math.sin(n/500+i)*.014}});
  const t=n-(lever.userData.t||-9e9);lever.rotation.x=t<500?Math.sin(t/500*Math.PI)*1.4:0;
  gripLight.intensity=grip.visible?.55:0;moonGlow.opacity=moonGlow.userData.full?.65+Math.sin(n/220)*.35:0;
- tapping(n);drumFingers(n);oracling(n,ease);drumming(n);flicker(n);rolling();stir(n);signs();const sx=(Math.random()-.5)*shake*.03,sy=(Math.random()-.5)*shake*.03;if(window.PHONE)Object.assign(RENDER.life,{near,breath:br,eyes:Math.max(0,br)*.9,lamp:HOME[view]==='machine'?lamp:null,x:sx*.2,y:sy*.36});else{C.position.x+=sx;C.position.y+=sy}shake*=Math.pow(.88,beats);
+ tapping(n);drumFingers(n);oracling(n,ease);drumming(n);flicker(n);rolling();stir(n);signs();const jolt=calmer?.004:.03,sx=(Math.random()-.5)*shake*jolt,sy=(Math.random()-.5)*shake*jolt;if(window.PHONE)Object.assign(RENDER.life,{near,breath:br,eyes:Math.max(0,br)*.9,lamp:HOME[view]==='machine'?lamp:null,x:sx*.2,y:sy*.36});else{C.position.x+=sx;C.position.y+=sy}shake*=Math.pow(.88,beats);
  const F=window.__t&&__t.free;if(F){C.position.set(...F.p);C.lookAt(...F.t);C.fov=F.fov||30;C.updateProjectionMatrix()}shade(n);RENDER.draw(n/1000);if(F){C.rotation.set(0,v.yaw,0);RENDER.fit()}if(!window.PHONE){C.position.x-=sx;C.position.y-=sy}})();
-window.__t={animateWins,slam,gaze,hounds,heat,eyeFire,head,neck,skull,chest,bust,mane,face,cloak,hand,pin,HEAD,get view(){return view},look,visit,get busy(){return busy},get tempo(){return tempo},set tempo(t){tempo=t},roll,W,C,R,lights:{lamp,key,hl,back,back2,shopL,torches},reflect:()=>reflect(0,1.75,.9,[mc]),get S(){return S},animate,choose,takeShard,luckTurn,shards,sib,bonesShow,paintShard,get chosen(){return chosen},grip,spill,rain,payout,arm,between,POSE,setPose,armTo,upper,fore,wrist,fingers,don,go,payNow,death,dressShop,dressMachine,hud,paint,turnStone,boxNews,pickCut,get trinkets(){return trinkets}};
+window.__t={VIEWS,animateWins,slam,gaze,hounds,heat,eyeFire,head,neck,skull,chest,bust,mane,face,cloak,hand,pin,HEAD,get view(){return view},look,visit,get busy(){return busy},get tempo(){return tempo},set tempo(t){tempo=t},roll,W,C,R,lights:{lamp,key,hl,back,back2,shopL,torches},reflect:()=>reflect(0,1.75,.9,[mc]),get S(){return S},animate,choose,takeShard,luckTurn,shards,sib,bonesShow,paintShard,get chosen(){return chosen},grip,spill,rain,payout,arm,between,POSE,setPose,armTo,upper,fore,wrist,fingers,don,go,payNow,death,dressShop,dressMachine,hud,paint,turnStone,boxNews,pickCut,get trinkets(){return trinkets},set S(v){S=v},STIR,emblem,openScroll,openHelp,openSettings,openWhy,showStore,showPillar,tellTile,tossShards,explain,elysium,tartarus,toTitle,start,pourOn,shutOff,stowShow,mark,tilePic,pithos,desk,thumb,get last(){return lastRes}};
 })();

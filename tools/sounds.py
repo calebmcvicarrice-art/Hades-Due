@@ -12,7 +12,7 @@ def eq(x, pts, wrap=False):
     return np.fft.irfft(X * 10 ** (np.interp(f, [np.log2(p) for p, _ in pts], [d for _, d in pts]) / 20), m)[:n]
 def hiss(d, lo, hi): return eq(rng.standard_normal(int(d * SR)), [(lo / 4, -40), (lo, 0), (hi, 0), (min(hi * 4, 21500), -40)])
 def fade(x, a=.0006, r=.01):
-    x = x.copy(); n = min(len(x), max(2, int(a * SR))); x[:n] *= np.linspace(0, 1, n); n = min(len(x), max(2, int(r * SR))); x[-n:] *= np.linspace(1, 0, n); return x
+    x = x.copy(); up = lambda e: e if x.ndim == 1 else e[:, None]; n = min(len(x), max(2, int(a * SR))); x[:n] *= up(np.linspace(0, 1, n)); n = min(len(x), max(2, int(r * SR))); x[-n:] *= up(np.linspace(1, 0, n)); return x
 def modes(fs, ds, amps, d):
     """something solid being struck: every way it rings, with its pitch, fade and strength"""
     t = T(d); y = np.zeros(len(t))
@@ -85,20 +85,49 @@ def clink(f=3600, ring=.22, hard=1.0):
     for r, k, a in zip((1, 1.73, 2.33, 3.91, 4.11, 6.30), (1, .82, .70, .46, .40, .22), (.55, .42, .55, .34, .30, .18)):
         for s in (1, 1 + rng.uniform(.004, .012)): fs.append(f * r * s); ds.append(max(.004, ring * k * rng.uniform(.8, 1.1))); am.append(a * rng.uniform(.6, 1.1))
     return add(modes(fs, ds, am, .03 + ring * 5), burst(.008, .0013, 5000, 16000) * .55 * hard)
-def chatter(f=3600, ring=.16, n=5, first=.052):
-    """a coin landing on coins: it hits, rattles faster and faster, then lies still"""
-    y = add(clink(f, ring), at(.0025, clink(f * rng.uniform(.80, .92), ring * .6)) * .7); t, gap, a = 0, first, .62
-    for _ in range(n): t += gap; y = add(y, at(t, clink(f * rng.uniform(.97, 1.04), ring * .55, 1.2)) * a, at(t + .002, clink(f * rng.uniform(.74, 1.25), ring * .3)) * a * .6); gap *= .68; a *= .74
-    return y
-BANK = [clink(rng.uniform(2900, 5200), rng.uniform(.03, .20), 1.2) for _ in range(40)]
-def pour(d, peak, tail=.7):
-    """coins pouring out over coins: a rush that thins out to the last few rolling to a stop"""
-    y = np.zeros(int((d + tail + .8) * SR)); t = 0; c = chatter(3500, .14); y[:len(c)] += c[:len(y)] * .8
-    while t < d + tail:
-        u = t / d; dens = peak * (min(1, .45 + u / .12) * (1 - .55 * u) if u < 1 else .30 * max(.12, 1 - (t - d) / tail)); t += rng.exponential(1 / max(5, dens)); c = BANK[rng.integers(40)] * rng.uniform(.25, 1) ** 1.6 * (1 - .35 * min(1, u)); i = int(t * SR)
-        if i < len(y): c = c[:len(y) - i]; y[i:i + len(c)] += c
-    n = len(y); rush = hiss(n / SR + .01, 2600, 9000)[:n] * np.interp(np.arange(n) / SR, [0, .08, d * .7, d + tail], [0, 1, .5, 0]) * wobble(n / SR + .01, 40, .4, 1)[:n] * .10
-    for q in (0, .055, .10): y = add(y, at(d + tail + q * 2, clink(3300, .22)) * .32 * (1 - q * 5))
+
+# ---------- heavy coins: thick, short, knocking together. How the small hits follow each other was measured from a recording of a real coin dropped onto others ----------
+LO, HI, TH, RI, CH_ = 1650, 2500, .72, 1.0, .84
+soft = lambda y: eq(y, [(50, -14), (130, 0), (5200, 0), (7500, -6), (10500, -17), (18000, -36)])
+def big(f, ring=.15, hard=1.0, thud=1.0):
+    """a thick coin: low, short ring, and the weight of it landing"""
+    fs, ds, am = [], [], []
+    for r, k, a in zip((1, 1.73, 2.33, 3.91, 4.11, 6.30), (1, .80, .66, .36, .30, .16), (.85, .52, .40, .15, .11, .04)):
+        for q in (1, 1 + rng.uniform(.004, .010)): fs.append(f * r * q); ds.append(max(.005, ring * k * RI * rng.uniform(.8, 1.1))); am.append(a * rng.uniform(.6, 1.1))
+    p = rng.uniform(.88, 1.14); return add(modes(fs, ds, am, .04 + ring * 5), burst(.014, .003, 1400, 5500) * .34 * hard, drop(250 * p, 125 * p, .024, .11) * 1.1 * TH * thud, modes([335 * p, 540 * p, 820 * p], [.030, .022, .015], [.75, .62, .42], .13) * TH * thud)
+HIT = [(0, .25), (5.7, .28), (7.9, .55), (11.9, .57), (14.9, .40), (15.8, .37), (19.8, .30), (21.6, .33), (24.6, .27), (26.4, .34), (30.4, .23), (32.1, .27), (34.8, .17), (38.3, .11), (41.4, .10), (61.2, .05), (67.4, .09), (81.5, .06), (182, .06), (185.5, .07)]
+RAT = (1, 1.075, 1.73, 2.33, 2.47, 3.91, 4.15); AMP = (.42, .38, .55, .80, .62, .42, .26); DEC = (.0125, .0118, .0100, .0080, .0076, .0055, .0050)
+def chink(f, v=1.0, last=20):
+    """two coins knocking together: both ring, short because they touch, in a burst of tiny hits"""
+    two = (f, f * rng.uniform(1.13, 1.36)); y = np.zeros(int(.42 * SR)); k = rng.uniform(.85, 1.2)
+    for j, (ms, a) in enumerate(HIT[:last]):
+        g = two[(j + int(rng.random() < .25)) % 2]; h = add(modes([g * r for r in RAT], [d * rng.uniform(.6, 1.3) for d in DEC], [q * rng.uniform(.25, 1.2) for q in AMP], .13), burst(.004, .0007, 2800, 7500) * .30); i = int(max(0, ms * k + rng.normal(0, .35)) / 1000 * SR); y[i:i + len(h)] += h * a / .57 * rng.uniform(.75, 1.2)
+    return y * v
+def land(f, ring=.14, thud=1.0):
+    """one coin landing among others"""
+    y = add(at(.009, add(big(f, ring * .8, .7, thud), at(.004, big(f * rng.uniform(.80, .90), ring * .55, .5, .3)) * .55)), chink(f * rng.uniform(1.0, 1.12), CH_)); t, a = .009, .42
+    for _ in range(2): t += rng.uniform(.065, .115); y = add(y, at(t, big(f * rng.uniform(.96, 1.05), ring * .4, .6, .7)) * a, at(max(0, t - .008), chink(f * rng.uniform(1.0, 1.2), CH_, 15)) * a * .9); a *= .5
+    return norm(soft(y))
+BANK = [soft(big(rng.uniform(LO * .92, HI * 1.12), rng.uniform(.04, .13), 1, rng.uniform(.5, 1.2))) if q % 2 else soft(add(chink(rng.uniform(LO, HI * 1.15), .95, 15), at(.009, big(rng.uniform(LO, HI), .05, .5, .6)) * .6)) for q in range(44)]
+def heap(d, dens, wide=.5):
+    """coins over coins, each with its own place left to right. dens(t): how many a second"""
+    n = int((d + .9) * SR); y = np.zeros((n, 2)); t = 0
+    while t < d:
+        k = max(2, dens(t)); t += rng.exponential(1 / k); c = BANK[rng.integers(44)] * rng.uniform(.25, 1) ** 1.5; i = int(t * SR); a = (rng.uniform(-wide, wide) + 1) * np.pi / 4; c = c[:max(0, n - i)]; y[i:i + len(c), 0] += c * np.cos(a); y[i:i + len(c), 1] += c * np.sin(a)
+    u = np.arange(n) / SR; e = np.array([dens(q) for q in u[::441]]); e = np.interp(u, u[::441], e / max(e)); r = hiss(n / SR + .01, 800, 4000)[:n] * wobble(n / SR + .01, 40, .4, 1)[:n] * .13 + hiss(n / SR + .01, 140, 620)[:n] * wobble(n / SR + .01, 26, .3, 1)[:n] * .15; return y + (r * e)[:, None]
+def pour(d, peak, tail): return heap(d + tail, lambda t: peak * (min(1, .45 + t / d / .12) * (1 - .55 * t / d) if t < d else .30 * max(.10, 1 - (t - d) / tail)))
+def jackpot():
+    """it blows, two more waves come out of the mouth, a third, then it rains and the last coin spins to a stop. Eleven seconds"""
+    st = lambda x, p=0.: np.stack([x * np.cos((p + 1) * np.pi / 4), x * np.sin((p + 1) * np.pi / 4)], 1); bump = lambda t, c, w: np.exp(-((t - c) / w) ** 2); coin = lambda v=1., p=.3: st(land(rng.uniform(LO, HI), .15) * v * .30, rng.uniform(-p, p)); y = np.zeros((int(10.8 * SR), 2))
+    def put(t, x): i = int(t * SR); x = x[:len(y) - i]; y[i:i + len(x)] += x
+    boom = lambda v: st(norm(add(drop(135, 44, .34, 1.3, .06) * 1.25, skin(1.25, .8) * .8, burst(.5, .085, 160, 2800) * .9, modes([96, 151, 214, 322, 455], [.30, .24, .18, .12, .08], [.5, .5, .45, .4, .3], 1.0) * .8)) * v)
+    put(.01, heap(8.7, lambda t: 230 * bump(t, .05, .16) + 130 * bump(t, 1.0, .24) + 140 * bump(t, 1.85, .28) + 190 * bump(t, 2.95, .34) + (84 if t < 5.4 else 84 * max(.04, 1 - (t - 5.4) / 2.7)), .95) * .34)
+    for t, v in ((0, .95), (.96, .55), (1.81, .62), (2.88, .85)): put(t, boom(v))
+    for t, p in ((.01, .3), (.05, .9), (.10, .9), (2.91, .9), (2.96, .9)): put(t, coin(1.6, p))
+    for k in range(12): put(4.2 + k * .30 + rng.uniform(0, .12), coin(1., .9))
+    t, gap = 8.25, .115
+    while gap > .014: put(t, st(BANK[5] * .30 * min(1, gap / .05 + .25), .1)); t += gap; gap *= .90
+    y = y * min(1, 1.15 / np.abs(y).max()); return np.where(np.abs(y) < .6, y, np.sign(y) * (.6 + .3 * np.tanh((np.abs(y) - .6) / .3)))
     return add(y, rush)
 def click(p=1.0): return add(modes([1450 * p, 2620 * p, 4100 * p], [.012, .008, .005], [.5, .4, .3], .07), burst(.02, .004, 1500, 9000) * .25, modes([310 * p], [.02], [.5], .08))
 def clunk(): return add(drop(130, 58, .10, .4) * .9, modes([236, 381, 392, 640, 1010, 1630, 2480], [.16, .20, .19, .13, .09, .06, .04], [.5, .4, .35, .35, .3, .22, .15], .7), burst(.08, .016, 300, 5000) * .5)
@@ -148,9 +177,9 @@ fx('hot', .17, .35)(lambda i: add(string(hz(12), .8, 1.2, 'bouz') * .5, zill(.7,
 # --- winning: each line is the next note up, D F# G A C, the scale the music is in
 STEPS = [12, 16, 17, 19, 22, 24, 28, 29, 31, 34, 36, 40]
 for _k, _s in enumerate(STEPS): fx('win%02d' % _k, .34 + .008 * _k, .36)(lambda i, s=_s, k=_k: add(string(hz(s), 1.9, 1.25), string(hz(s - 12), 1.5, 1.1, 'bouz') * (.35 + .03 * k), string(hz(s + 7), 1.1, 1) * (.10 + .02 * k)))
-fx('coin', .20, .22, 8)(lambda i: chatter(rng.uniform(3000, 4700), rng.uniform(.10, .24), 3 + i % 3, rng.uniform(.040, .060)))
-fx('drop', .34, .3, 8)(lambda i: add(chatter(3150 + 170 * i, .30 - .015 * i, 5 + i % 3, .070), burst(.03, .006, 500, 2500) * .12))
-fx('pour1', .30, .25)(lambda i: pour(.55, 46, .45)); fx('pour2', .36, .28)(lambda i: pour(1.25, 62, .7)); fx('pour3', .42, .3)(lambda i: pour(2.6, 78, 1.1))
+fx('coin', .20, .22, 8)(lambda i: land(LO + (HI - LO) * ((i * 5) % 8 + .5) / 8, .15))
+fx('drop', .34, .3, 8)(lambda i: add(land(LO * .92 + 42 * i, .17 - .008 * i, 1.05), modes([205, 342, 515, 905], [.060, .045, .032, .015], [.5, .42, .3, .15], .22) * .27))
+fx('pour1', .30, .25)(lambda i: pour(.55, 32, .45)); fx('pour2', .36, .28)(lambda i: pour(1.25, 52, .7)); fx('pour3', .42, .3)(lambda i: pour(2.6, 74, 1.1)); fx('jackpot', .74, .32)(lambda i: jackpot())
 for _k in range(4): fx('hit%d' % (_k + 1), .30 + .07 * _k, .3 + .04 * _k)(lambda i, k=_k: add(skin(1, 1.06 - .05 * k), tek(.25 + .15 * k), burst(.12, .03, 2500, 9000) * .06 * k))
 fx('zill', .10, .3, 2)(lambda i: zill(1.1, 1 + .04 * i))
 fx('rise', .22, .3)(lambda i: whoosh(.9, [(0, 300), (.9, 6500)], curve(.9, [(0, 0), (.8, 1), (.9, 0)]) ** 1.6) + np.pad(norm(sum(np.sin(TAU * np.cumsum(curve(.9, [(0, hz(0) * m), (.9, hz(12) * m)])) / SR) / m for m in (1, 2, 3, 4))) * curve(.9, [(0, 0), (.8, .5), (.9, 0)]), (0, 0)))
@@ -215,7 +244,7 @@ fx('ledger', .74, .35)(lambda i: add(*[at(q, hiss(.13, 2600, 9000) * wobble(.13,
 def _(i):
     cry = lambda d, f0, f1: norm(np.sin(TAU * np.cumsum(curve(d, [(0, f0 * .8), (.06, f0), (d, f1)]) * (1 + .02 * np.sin(TAU * 31 * T(d)))) / SR + 1.4 * np.sin(TAU * np.cumsum(curve(d, [(0, f0 * .5), (d, f1 * .5)])) / SR)) + hiss(d, 1800, 7000) * .30) * curve(d, [(0, 0), (.04, 1), (d * .6, .7), (d, 0)])
     return add(cry(.75, 2900, 1750) * .7, at(.62, cry(.5, 2600, 1650) * .45), *[at(.35 + k * .27, whoosh(.24, [(0, 260), (.10, 900), (.24, 300)], curve(.24, [(0, 0), (.08, 1), (.24, 0)])) * .8) for k in range(3)], at(1.2, rock(1.2, .5)))
-fx('lock', .40, .25)(lambda i: add(chatter(3500, .14, 4), at(.16, clunk() * .7), at(.20, iron(520, .5, .10, .4) * .5), at(.33, click(1.0))))
+fx('lock', .40, .25)(lambda i: add(land(2100, .14), at(.16, clunk() * .7), at(.20, iron(520, .5, .10, .4) * .5), at(.33, click(1.0))))
 fx('snare', .56, .3)(lambda i: add(norm(np.sin(TAU * np.cumsum(curve(.34, [(0, 95), (.34, 210)]) * (1 + .3 * np.sign(np.sin(TAU * 38 * T(.34))))) / SR)) * curve(.34, [(0, 0), (.2, .5), (.34, .8)]) * .30, hiss(.34, 900, 4200) * wobble(.34, 60, 0, 1) ** 3 * .35, at(.34, add(iron(690, .5, .07, .5) * .8, burst(.04, .006, 1200, 9000), clunk() * .4))))
 fx('web', .28, .45)(lambda i: add(*[at(k * .055, modes([hz(s), hz(s) * 2.004, hz(s) * 3.01, hz(s) * 5.03], [.16, .10, .06, .03], [.5, .3, .22, .12], .6)) for k, s in enumerate((36, 31, 40, 34))], hiss(.3, 3500, 9000) * curve(.3, [(0, 0), (.05, .16), (.3, 0)])))
 fx('bull', .62, .35)(lambda i: add(whoosh(.55, [(0, 900), (.12, 1500), (.55, 420)], curve(.55, [(0, 0), (.04, 1), (.30, .6), (.55, 0)])) * .8, throat(1.3, 88, 58, curve(1.3, [(0, 0), (.08, 1), (.5, .8), (1.3, 0)]), 30, .25), at(.50, add(drop(100, 46, .07, .3), rock(.8, .8))), at(.74, add(drop(96, 44, .07, .3), rock(.75, .6)))))
@@ -224,8 +253,20 @@ fx('chest', .62, .35)(lambda i: add(norm(np.sin(TAU * np.cumsum(curve(.62, [(0, 
 fx('wash', .44, .45)(lambda i: add(whoosh(1.7, [(0, 300), (.6, 1500), (1.1, 2600), (1.7, 900)], curve(1.7, [(0, 0), (.6, .9), (.9, 1), (1.7, 0)])) * .8, *[at(q, modes([f, f * 2.31, f * 4.2], [.24, .14, .07], [.5, .3, .2], .8) * v) for q, f, v in ((.95, 1650, .7), (1.12, 1840, .4), (1.24, 1580, .25))]))
 fx('notch', .42, .4)(lambda i: add(hiss(.30, 2600, 11000) * wobble(.30, 90, .2, 1) * curve(.30, [(0, 0), (.05, .8), (.28, 1), (.30, 0)]) * .5, at(.28, modes([1180, 2390, 3710, 5920, 8130], [.9, .7, .5, .3, .2], [.5, .5, .4, .3, .2], 1.4) * .7), at(.28, burst(.03, .004, 2000, 10000) * .7)))
 fx('hydra', .52, .45)(lambda i: add(*[at(q, norm(hiss(.8, 2600 * p, 8800 * p) * wobble(.8, 26, .3, 1)) * curve(.8, [(0, 0), (.12, 1), (.45, .6), (.8, 0)]) * v) for q, p, v in ((0, 1, .5), (.28, 1.2, .5), (.50, .85, .55))], at(.15, throat(1.1, 105, 70, curve(1.1, [(0, 0), (.2, .7), (1.1, 0)]), 44, .3)), *[at(q, burst(.08, .012, 300, 2600) * .7) for q in (.24, .46)]))
+# --- the relics and tiles added in January 2027
+fx('carve', .32, .4)(lambda i: add(*[at(q, add(modes([2100 * p, 3480 * p, 5300 * p, 7900 * p], [.07, .05, .03, .02], [.5, .45, .3, .2], .4) * .7, rock(1.9, .5), burst(.03, .005, 1500, 9000) * .6) * v) for q, p, v in ((0, 1, .7), (.13, 1.06, 1))], at(.16, grit(.4, 60, 900, 6000) * curve(.4, [(0, 1), (.4, 0)]) * 1.6)))
+fx('tribute', .46, .4)(lambda i: add(skin(.9, .8) * .6, land(1700, .2) * .7, *[at(.05 + k * .06, land(1850 + 140 * k, .15) * .45) for k in range(4)], brass([(0, .02, .16, .7), (7, .18, .5, .85)], .9) * .24))
+fx('steam', .42, .3)(lambda i: add(*[at(q, add(hiss(.17, 500, 5200) * curve(.17, [(0, 0), (.015, 1), (.17, 0)]), drop(112, 62, .05, .16) * .8) * v) for q, v in ((0, 1), (.27, .9), (.48, .8), (.64, .7), (.77, .65), (.88, .6))], at(.98, norm(sum(np.sin(m * TAU * np.cumsum(f * curve(.8, [(0, .9), (.07, 1), (.6, 1), (.8, .86)])) / SR) / m for f in (hz(24), hz(28)) for m in (1, 2, 3)) + hiss(.8, 2000, 8000) * .5) * curve(.8, [(0, 0), (.06, 1), (.5, .7), (.8, 0)]) * .42)))
+fx('wheel', .42, .4)(lambda i: add(norm(np.sin(TAU * np.cumsum(curve(1.0, [(0, 170), (.5, 320), (1.0, 210)]) * (1 + .35 * np.sign(np.sin(TAU * np.cumsum(curve(1.0, [(0, 9), (1.0, 26)])) / SR)))) / SR)) * curve(1.0, [(0, 0), (.1, .6), (1.0, 0)]) * .34, whoosh(1.2, [(0, 260), (.55, 1500), (1.2, 400)], curve(1.2, [(0, 0), (.4, 1), (1.2, 0)])) * .8, *[at(q, rock(1.3, .4)) for q in (.08, .30, .48, .63, .76, .87)]))
+fx('gears', .40, .35)(lambda i: add(*[at(k * .050, add(modes([1650 * p, 2900 * p, 4700 * p], [.020, .014, .008], [.5, .4, .3], .12), burst(.01, .002, 2500, 10000) * .3) * (.35 + .05 * k)) for k, p in enumerate((1, .84) * 6)], at(.62, clunk() * .5), at(.62, modes([hz(24), hz(24) * 2.76, hz(24) * 5.4], [.8, .4, .2], [.5, .3, .15], 1.6) * .8)))
+fx('stow', .38, .4)(lambda i: add(hiss(.26, 1800, 7000) * wobble(.26, 40, .1, 1) * curve(.26, [(0, 0), (.1, 1), (.26, 0)]) * .5, at(.17, clay(.52, 1.8) * .8), at(.24, clay(.58, 1.2) * .35), at(.17, drop(150, 80, .06, .2) * .6)))
+fx('scroll', .40, .35)(lambda i: add(hiss(.85, 900, 6500) * wobble(.85, 46, 0, 1) ** 1.6 * curve(.85, [(0, 0), (.12, .8), (.6, 1), (.85, 0)]) * .7, whoosh(.85, [(0, 500), (.6, 1700), (.85, 900)], curve(.85, [(0, 0), (.4, .6), (.85, 0)])) * .5, *[at(q, add(modes([310 * p, 640 * p, 1180 * p], [.06, .04, .02], [.6, .4, .3], .3), rock(1.4, .3)) * v) for q, p, v in ((0, 1, .5), (.80, .88, .9), (.86, 1.1, .5))]))
+fx('paper', .12, .1, 3)(lambda i: hiss(.16, 1100, 6000) * wobble(.16, 60, 0, 1) ** 1.5 * curve(.16, [(0, 0), (.04, 1), (.16, 0)]))
+fx('break', .46, .35)(lambda i: add(*[at(q, add(burst(.03, .004, 900, 9000), modes([620 * p, 1180 * p, 2050 * p], [.018, .012, .008], [.5, .4, .3], .1)) * v) for q, p, v in zip(np.cumsum(rng.uniform(.015, .07, 11)), rng.uniform(.8, 1.7, 11), rng.uniform(.4, 1, 11))], at(.30, hiss(.5, 1200, 6000) * wobble(.5, 34, 0, 1) ** 2 * curve(.5, [(0, 1), (.5, 0)]) * .4), at(.34, drop(170, 80, .05, .2) * .6)))
+fx('star', .34, .7)(lambda i: add(strum([12, 19, 24, 28, 31, 36], .055, 2.0, 1.0) * .7, *[at(.2 + k * .06, modes([hz(s), hz(s) * 2.76], [.5, .2], [.4, .15], 1.0) * .3) for k, s in enumerate((36, 40, 43))]))
+fx('blood', .50, .4)(lambda i: add(skin(1.2, .92), at(.20, skin(.8, .84)), at(.34, whoosh(.4, [(0, 400), (.25, 2400), (.4, 900)], curve(.4, [(0, 0), (.22, 1), (.4, 0)])) * .5), at(.52, fade(np.sin(TAU * np.cumsum(500 + 700 * T(.1) / .1) / SR) * np.exp(-T(.1) / .025)) * .4)))
 # --- the shop
-fx('buy', .44, .35)(lambda i: add(chatter(3400, .3, 4), at(.10, string(hz(12), 1.5, 1.2)), at(.21, string(hz(16), 1.5, 1.2)), at(.32, string(hz(19), 1.9, 1.3)), at(.32, string(hz(24), 1.9, 1.1) * .6), at(.02, clunk() * .35)))
+fx('buy', .44, .35)(lambda i: add(land(2000, .2), at(.10, string(hz(12), 1.5, 1.2)), at(.21, string(hz(16), 1.5, 1.2)), at(.32, string(hz(19), 1.9, 1.3)), at(.32, string(hz(24), 1.9, 1.1) * .6), at(.02, clunk() * .35)))
 fx('curse', .36, .7)(lambda i: add(voices([hz(-12), hz(-11), hz(-5), hz(1)], 2.2, curve(2.2, [(0, 0), (.5, 1), (2.2, 0)]), 3, ((420, 0, 1), (800, -4, 1), (2300, -15, 1))), iron(98, 2.2, 1, .2) * .45, at(.1, hiss(1.6, 2500, 7000) * wobble(1.6, 12, 0, 1) ** 2 * curve(1.6, [(0, 0), (.5, .16), (1.6, 0)]))))
 fx('feed', .46, .3)(lambda i: add(*[at(q, add(burst(.10, .020, 500, 5000), grit(.12, 160, 900, 6000) * 3, rock(1.5, .5)) * a) for q, a in ((0, 1), (.24, .8), (.45, .7))], at(.62, throat(.6, 74, 52, curve(.6, [(0, 0), (.1, .9), (.6, 0)])))))
 fx('grind', .44, .35)(lambda i: add(hiss(1.6, 110, 1100) * wobble(1.6, 26, .3, 1) ** 1.4 * curve(1.6, [(0, 0), (.15, 1), (1.5, 1), (1.6, 0)]) * .5, grit(1.6, 55), at(1.55, rock(.8, 1))))
@@ -241,11 +282,11 @@ fx('inhale', .22, .3, 2)(lambda i: add(whoosh(1.7, [(0, 330), (.9, 720 + 80 * i)
 fx('exhale', .34, .35, 2)(lambda i: add(whoosh(2.2, [(0, 620), (.7, 420), (2.2, 240)], curve(2.2, [(0, 0), (.35, 1), (1.2, .7), (2.2, 0)])) * .8, throat(2.2, 60 - 3 * i, 47, curve(2.2, [(0, 0), (.4, .5), (1.4, .35), (2.2, 0)]), 26, .15)))
 fx('tap', .28, .35, 4)(lambda i: add(modes([610 * (1 + .05 * i), 1340, 2460], [.022, .014, .008], [.6, .45, .3], .1), drop(190, 95, .03, .1) * .6, burst(.012, .003, 1500, 8000) * .3))
 fx('arm', .30, .35)(lambda i: add(whoosh(.8, [(0, 250), (.4, 800), (.8, 400)], curve(.8, [(0, 0), (.3, 1), (.8, 0)])) * .6, *[at(q, iron(rng.uniform(900, 1500), .3, .08, .2) * rng.uniform(.15, .4)) for q in np.sort(rng.uniform(.05, .75, 12))]))
-fx('fist', .42, .25)(lambda i: add(*[at(q, clink(rng.uniform(3000, 4600), .05, 1.3) * a) for q, a in zip(np.sort(rng.uniform(0, .22, 13)), rng.uniform(.3, .9, 13))], at(.17, rock(1.3, .7)), at(.05, hiss(.25, 1500, 5000) * curve(.25, [(0, 0), (.12, .3), (.25, 0)]))))
+fx('fist', .42, .25)(lambda i: add(*[at(q, soft(chink(rng.uniform(LO, HI), 1, 15)) * a) for q, a in zip(np.sort(rng.uniform(0, .22, 13)), rng.uniform(.3, .9, 13))], at(.17, rock(1.3, .7)), at(.05, hiss(.25, 1500, 5000) * curve(.25, [(0, 0), (.12, .3), (.25, 0)]))))
 fx('snuff', .46, .4)(lambda i: add(whoosh(.7, [(0, 1800), (.7, 200)], curve(.7, [(0, 0), (.05, 1), (.7, 0)])), at(.4, whoosh(.6, [(0, 1500), (.6, 200)], curve(.6, [(0, 0), (.05, .8), (.6, 0)])))))
 fx('dead', .44, .5)(lambda i: add(norm(sum(np.sin(m * TAU * np.cumsum(curve(1.3, [(0, 330), (1.3, 52)])) / SR) / m for m in range(1, 9))) * curve(1.3, [(0, .8), (1.3, 0)]) * .6, at(.9, rock(.7, .8))))
 fx('dread', .46, .35, 2)(lambda i: add(skin(1.2, .80 + .04 * i), at(.19, skin(.7, .76))))
-fx('take', .56, .4)(lambda i: add(throat(1.5, 64, 50, curve(1.5, [(0, 0), (.2, 1), (1.5, 0)])), pour(.4, 40, .2)[:int(1.0 * SR)][::-1] * .35, at(1.0, rock(.8, 1))))
+fx('take', .56, .4)(lambda i: add(throat(1.5, 64, 50, curve(1.5, [(0, 0), (.2, 1), (1.5, 0)])), pour(.4, 40, .2).mean(1)[:int(1.0 * SR)][::-1] * .5, at(1.0, rock(.8, 1))))
 fx('grab', .85, .3)(lambda i: add(whoosh(.28, [(0, 300), (.26, 2600)], curve(.28, [(0, 0), (.25, 1), (.28, 0)])), at(.25, add(rock(.9, 1.3), burst(.12, .03, 300, 4000), iron(420, .5, .12, .3) * .5))))
 @fx('choke', .60, .25)
 def _(i): d = 2.7; gag = throat(d, 128, 88, wobble(d, 7, 0, 1) ** 1.5 * curve(d, [(0, .4), (.3, 1), (1.6, .6), (2.7, 0)]), 48, .5, ((520, 12), (1080, 12), (2500, 10))); return add(gag * .8, *[at(q, skin(1, .74) * a) for q, a in ((.1, 1), (.27, .7), (.72, 1), (.89, .7), (1.42, .95), (1.60, .6), (2.25, .8))], grit(d, 26, 300, 1800) * 1.2)
@@ -357,11 +398,11 @@ def do_fx(only, keep=False):
     for name, (f, v, room, n) in FX.items():
         if only and name not in only: continue
         for i in range(n):
-            x = np.nan_to_num(f(i)); loop = name in ('reel', 'fire', 'wind'); x = x / np.abs(x).max() * .89
-            if not loop: last = np.nonzero(np.abs(x) > .0025)[0][-1] + 400; x = fade(x[:last], .0003, min(.03, last / SR * .2))
+            x = np.nan_to_num(f(i)); loop = name in ('reel', 'fire', 'wind'); x = x / np.abs(x).max() * .89; two = x.ndim == 2
+            if not loop: last = np.nonzero(np.abs(x) > .0025)[0].max() + 400; x = fade(x[:last], .0003, min(.03, last / SR * .2))
             else: k = int(PAD * SR); x = np.concatenate([x[-k:], x, x[:k]])                    # a little more on both ends, so the loop points never touch the edge of the file
-            key = name + (str(i + 1) if n > 1 else ''); secs += len(x) / SR; pack[key] = mp3(x, 96000); meta[key] = [v, room] + ([round((len(x) - 2 * k) / SR, 5)] if loop else []); head = x[:int(.4 * SR)]
-            print('SAY %-9s %5.2f s %4d KB  loud %4.0f phone %4.0f  bright %5.0f Hz' % (key, len(x) / SR, len(pack[key]) // 1024, db(head * v), db(eq(head * v, PHONE)), bright(x)), flush=True)
+            key = name + (str(i + 1) if n > 1 else ''); secs += len(x) / SR; pack[key] = mp3(x, 160000 if name == 'jackpot' else 128000 if two else 96000); meta[key] = [v, room] + ([round((len(x) - 2 * k) / SR, 5)] if loop else []); head = (x.mean(1) if two else x)[:int(.4 * SR)]
+            print('SAY %-9s %5.2f s %4d KB  loud %4.0f phone %4.0f  bright %5.0f Hz' % (key, len(x) / SR, len(pack[key]) // 1024, db(head * v), db(eq(head * v, PHONE)), bright(x.mean(1) if two else x)), flush=True)
     print('SAY %d sounds, %.0f s' % (len(pack), secs))
     if keep:
         import re

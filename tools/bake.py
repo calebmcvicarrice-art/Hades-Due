@@ -1,10 +1,11 @@
 # Bakes one or more parts:  blender --background --factory-startup --python tools/bake.py -- hades:head room:walls ...
-# add --draft for quick low quality versions, --out <folder> to write somewhere else
+# add --draft for quick low quality versions, --small for three quarter pictures (relics that only ever stand on a shelf), --out <folder> to write somewhere else
 import sys, os, time, importlib
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kit
 args = sys.argv[sys.argv.index('--') + 1:]
 if '--draft' in args: args.remove('--draft'); kit.OPT.update(tex=.5, spp=.4)
+if '--small' in args: args.remove('--small'); kit.OPT.update(tex=.75, jpg=(89, 84, 87))
 if '--out' in args: i = args.index('--out'); kit.OUT = args[i + 1]; del args[i:i + 2]
 for a in args:
     m, part = a.split(':'); t = time.time(); mod = importlib.import_module(m); mod.build(part); print('MODEL %s finished in %.0fs' % (a, time.time() - t), flush=True)

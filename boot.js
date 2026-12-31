@@ -37,5 +37,5 @@ const blobOf=d=>new Blob([bytes(d.split(',')[1])],{type:'image/png'});
  const queue=names.filter(n=>n!=='hair_tex'),worker=async()=>{while(queue.length){const n=queue.shift();await file('models/'+n+'.js');await unpack(n,raw[n]);delete raw[n];say(++done/all)}};await Promise.all([worker(),worker(),worker(),worker()]);
  await Promise.all(jobs);await Promise.all(Object.entries(window.SPRITES).map(([k,src])=>new Promise((ok,fail)=>{const im=new Image();im.onload=()=>{SPRITES[k]=im;ok()};im.onerror=fail;im.src=src})));
  // the game also runs without its sounds
- const sounds=n=>file('sounds/'+n+'.js').catch(e=>console.warn(e.message));await sounds('fx');await file('game.js');say(1);document.getElementById('starts').style.visibility='';sounds('music')})().catch(e=>{broken=true;if(bar)bar.textContent='Could not load. Check your internet and open it again. ('+e.message+')';throw e});
+ const sounds=n=>file('sounds/'+n+'.js').catch(e=>console.warn(e.message));await sounds('fx');await file('game.js');say(1);document.getElementById('starts').style.visibility=''})().catch(e=>{broken=true;if(bar)bar.textContent='Could not load. Check your internet and open it again. ('+e.message+')';throw e});
 })();

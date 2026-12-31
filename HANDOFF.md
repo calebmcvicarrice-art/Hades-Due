@@ -1,4 +1,6 @@
-# Hades' Due: handoff
+# Elysium or Bust: handoff
+
+Called Hades' Due until 1 January 2027. The user picked the new name; the folder and the GitHub repo still have the old one.
 
 Phone game, played sideways. Roguelike slot machine in the style of CloverPit (original art and names, not a copy). Goal: an Android APK. Fake in-game currency only. The new look lives on branch `claude/retro-look`; `main` has the original.
 
@@ -7,7 +9,7 @@ Phone game, played sideways. Roguelike slot machine in the style of CloverPit (o
 - Refine ideas before building big changes. Relics are reviewed god by god: a short table of what each does and what object it is, your recommendations, then build once they agree.
 - Ask before deleting anything. They have free rein on for the look (Blender or whatever is needed).
 - Picky about models, and right to be: smooth not blocky, realistic shapes, nothing floating, no fused fingers or webbing (fingers have joints, thumbs are normal sized and properly attached), footwear that looks like footwear, and nothing that looks like clay.
-- Total game size must stay at 600 MB or below (raised from 400 on 30 December 2026), and it has to run on their phone.
+- Total game size must stay at 700 MB or below (raised from 600 on 31 December 2026), and it has to run on their phone. They want to work out how to slim it down once everything is done.
 
 ## Setting and look
 - First person in a grimy underworld cell, 3D. Greek black-and-orange pottery style for painted things. Dark stone and dirt floor, Greek torches, no hanging lamp.
@@ -22,7 +24,7 @@ Phone game, played sideways. Roguelike slot machine in the style of CloverPit (o
 - 5 wide x 4 tall reels, CloverPit-like patterns. 8 symbols, common to rare: Hermes boots, grapes, owl, bow, helmet, trident, lightning, Hades fork. **The fork must always stay the rarest symbol.**
 - 3 in a row pays 50/50/75/75/100/100/150/250. 4 pays 3x, 5 pays 10x. 2x2 block 2x, V 7x, full board 100x. Diagonals count in both directions and the V counts both ways up.
 - The LINES page (`openLines()` in `game.js`) shows every shape, where it can sit and what it pays with the player's relics. It reads `lines`, `shape`, `shapeBoost` and `iconBoost` from `logic.js`, the same ones the payouts use, so a new shape only needs `patterns()`, `shape()` and a name in `SHAPES`.
-- **How a win is shown (the user asked for this on 2026-12-31):** every winning line first adds its plain amount, symbol times shape with the player's shards (`base` on each win in `score()`). When all lines of the spin have been shown, everything that multiplies lands at once as one number: total paid divided by the plain sum. Echoes come after it, they are already multiplied. Payouts did not change.
+- **How a win is shown (the user asked for this on 2026-12-31):** every winning line first adds its plain amount, symbol times shape with the player's shards (`base` on each win in `score()`). When all lines of the spin have been shown, everything that multiplies lands at once as one number: total paid divided by the plain sum. Tribute coins come after it, they are never multiplied.
   - `slam()` in `game.js` does the finish. Seven levels start at x1, 2, 4, 8, 20, 60 and 200 (`HOT`), each with its own colour (`BLAZE`), a longer climb, more shake, beams, sparks, coins and noise. No multiplier, no finish. Below x1 (Sisyphus' Rock) it is a dull grey number without a party.
   - Bots saw a middle multiplier of about 1 in debts 1 to 3, 3 in debts 4 to 6, 9 in 7 to 9 and 36 or more after that, so the top levels are common late in a run. At the slowest speed the biggest one takes about 3 seconds.
 - **Shards**: every paid debt, the Oracle in the corner lays out three painted pot shards and you keep one for the whole run. They add up. A symbol shard adds coins to what that symbol is worth (25/25/75/75/200/200/450/2000, common to rare). A line shard adds to what that line pays: sideways, up and down and diagonals +1x, 2x2 blocks +3x, V shapes +21x. All in `SHARDS` in `logic.js`.
@@ -30,29 +32,31 @@ Phone game, played sideways. Roguelike slot machine in the style of CloverPit (o
 - **Luck** (shown under the spins): each point turns one tile per spin into a copy of the tile next to it, never one that is already part of a win. The only source is a luck shard. The player sees the tiles flip (`luckTurn()`), nothing is hidden.
 - Each debt: 3 sets of 8 spins. Between you and the user a set is a "round" and a debt is a "match". Those two words are internal only: do not put them in player-facing text.
 - Must pay before the last deadline. At most 2 unused spins carry over.
-- Debts: 1000, 2000, 3500, 7000, 18000, 50000, 130000, 350000, then 1, 2.3, 5.8, 13, 28, 58 and 120 million (`DEBTS` in `logic.js`). Rebalanced on 2026-12-31 for the 20 new relics.
-- The aim is that someone playing well reaches Elysium about once in 20 runs. Simulated on the real rules with all 78 relics: picking well 4.8% over 3,855 runs, with the middle run paying 9 debts. On the old debts the new relics had pushed that to 7.5%. Buying and picking at random was 0.07% on the old debts.
+- Debts: 1000, 2000, 4500, 11000, 35000, 110000, 360000, then 1.2, 4, 13, 40, 120, 330 and 800 million and 2 billion (`DEBTS` in `logic.js`). Rebalanced on 2027-01-01 for the 47 new relics.
+- The aim is that someone playing well reaches Elysium about once in 20 runs. Simulated on the real rules with all 125 relics: picking well 5.0% over 3,072 runs, with the middle run paying 7 debts. Picking sensibly without ever swapping a relic 3.8% over 1,890 runs, buying and picking at random 0 out of 2,324. On the old debts the new relics had pushed picking well to about 30%.
 - Clear debt 15: released to Elysium, then endless mode.
 - Teeth buy relics. Base 2 per payment; 4x if paid before the first spin, then 3x, 2x.
 - Double or nothing: forced by Hades, 1.5% after a set, +0.5% per debt. Relics and sigils off. Only that set's winnings at stake.
 - Symbols carry no modifiers until the matching power-up is bought.
-- Sigils are marks on a symbol that count when you win with it. They only show up once a sigil relic is bought.
-  - Echo (7% of symbols, Nymph's Whisper): the win pays again on the next spin, so it can rescue a dead one. It keeps when the spins refill and through a payment.
-  - Gold (7%, Gold Dust): the win pays double.
-  - Tooth (1.8%, Rotten Jaw): one tooth.
-  - Ember (5.2%, Tinder Box): +0.5x on everything until your spins refill. A burning tile counts once per spin.
+- **Special tiles** are marks on a symbol that count when you win with it. They only show up once a relic that brings them is bought. A tile in two winning lines counts for both. How often, and which relic, is in `SIGILS`; one symbol's own relic adds `OFTEN`, `GILD` or `PAID` for that symbol.
+  - Repeat (Nymph's Whisper, Siren's Voice, one relic per symbol): the line plays and pays again on the spot, once for each Repeat tile in it. The user found the old Echo (paid on the next spin) unrewarding.
+  - Golden (Gold Dust, Golden Fleece, Midas' Finger, one relic per symbol): that symbol pays more for the rest of the run, `GROW` per tile. The line pays first, then the symbol goes up, so a Repeat pays more than the first go.
+  - Carved (Mason's Chisel): every line pays 10% more for the rest of the run, per tile. The user wants it to cover all lines, not one kind.
+  - Tribute (one relic per symbol): a share of the current debt in coins, `SHARE` per tile, never multiplied.
+  - Tooth (Rotten Jaw, Iron Pliers): teeth.
+  - Burning (Tinder Box, Hephaestus' Forge): +0.5x or +1x on everything until your spins refill.
   - The stronger four each bring half as many marks of their own, so none is a dud: Siren's Voice (echoes ring for 3 spins), Golden Fleece (gold pays 3x), Iron Pliers (2 teeth), Hephaestus' Forge (embers give +1x). All numbers are in `SIGILS` and `EMBER` in `logic.js`; waiting echoes are in `rings` on the run.
 - Relics last the whole run and sit on the machine. 8 slots, up to 12. Unwanted ones can be fed to Hades for teeth.
 - Shop: 5 of 8 god pillars at a time. **They restock only when a debt is paid** (or a Phoenix saves you), or for 2 teeth in the tip jar, once per set. The user asked for this on 2026-12-30. `stock()` does it, `newRound()` does not touch the pillars.
 - Relics that recharge do so when the spins refill, three times per debt, not when the pillars restock. Player texts say "until your spins refill".
 - God colours: Hermes golden yellow, Dionysus purple, Athena white, Artemis pale green, Ares blood red, Poseidon deep blue, Zeus electric yellow, Hades ghostly teal, cursed black-green with cracks.
-- All 78 relics are defined in `logic.js`.
+- All 125 relics are defined in `logic.js`. The texts of the 31 that belong to one symbol are written by code from `ONE`, `MANY` and the numbers, so text and rule can't drift apart.
 
 Choices made by Claude, not yet confirmed: start with 4 teeth, relic prices 2 to 5, slot prices rising, any one pattern wins double or nothing.
 
 ## Relics agreed with the user
-All 78 are reviewed, built and in the game: the first 58 below, then the 20 from 2026-12-31.
-- **Boosters** ("shows up more") are tuned to about +35% each (`BOOST` in logic.js). Rare symbols used to lose money.
+All 125 are reviewed, built and in the game: the first 58 below, then the 20 from 2026-12-31, then the 47 from 2027-01-01.
+- **Boosters** ("shows up more") are tuned so each is worth about 2 to 3 extra paid debts when you start with it (`BOOST` in logic.js). Evened out on 2027-01-01: boots and grapes were far ahead of bows, tridents and helmets.
 - **Hermes**: Caduceus has a 75% chance to block a forced double or nothing, and is destroyed when it does.
 - **Dionysus**: Wine Cup's growth resets when a debt is paid.
 - **Athena**: Owl Eyes respins a column you pick. Aegis makes one dead spin free. Both recharge when the spins refill.
@@ -62,7 +66,7 @@ All 78 are reviewed, built and in the game: the first 58 below, then the 20 from
 - **Zeus**: Eagle allows one stand-in bolt per pattern, King's Wrath needs 2 bolts, Chain Lightning adds 50% per extra pattern, Thunderclap costs 2 and shows the strike.
 - **Hades**: Black Candle burns one whole column into forks on 4% of spins. Cerberus Collar gives +1 spin for each of the first 3 forks per refill of the spins, one collar lights per head. Stolen Crown adds 50% per fork on the board and takes the crown off Hades' head. Charon's Coin costs 4.
 - **Cursed** (the first ten): they cannot be fed to Hades, so each one costs a slot for good. The player always sees what a curse is doing (card, greyed or stone symbols, a line on the relic).
-  - Midas' Finger: 5 gold tiles a spin, 1 less tooth per payment.
+  - Midas' Finger: 2 Golden tiles a spin, 1 less tooth per payment. The user agreed to 1 tile; it was too weak in the runs, so it became 2.
   - Medusa's Head: once per refill of the spins, turn a column you pick to stone. It stays until the next refill and nothing can move it.
   - Pandora's Box: a random god relic's power and a random curse (1 less spin, one symbol pays nothing, or dead spins cost 5% of your coins). Rolled once when you buy it and **never changes after that** (the user's rule, 2026-12-30). The gift is never one that would do nothing. `openBox()`.
   - Sisyphus' Rock: spins pay 0.5x, 1x, 1.5x and so on, back to the start at every refill of the spins. The boulder on the model climbs with it.
@@ -78,7 +82,7 @@ The user wanted variety, relics that also suit a build around one symbol, nothin
 - **Dionysus**: Theatre Mask (one tile a spin becomes the symbol you have most of). Thyrsus (every other spin a vine stretches a line of 3 into 4).
 - **Athena**: Wisdom Scroll (keep 2 shards per debt). Arachne's Web (after a win 2 of its tiles stay for the next spin, once per spin).
 - **Artemis**: Hunting Snare (each dead spin in a row adds +1x to the next win, up to 10). Golden Hind (now and then a spin is free and pays 2x while she runs across, nothing to tap).
-- **Ares**: War Hammer (winning tiles are smashed and new ones drop in, 6 drops at most). Notched Sword (+30% for each debt paid while you own it).
+- **Ares**: War Hammer (winning tiles are smashed and new ones drop in, 6 drops at most). Notched Sword (+20% for each debt paid while you own it, +30% paid with one refill left, +40% with two left).
 - **Poseidon**: Sunken Chest (keeps a quarter of every win and gives it back doubled when the debt is paid; at the deadline it opens undoubled if that saves you). Message in a Bottle (each paid debt washes up 2 teeth, 3 spins or 20% of the next debt).
 - **Zeus**: Storm Cloud (every 15 bolts seen, a whole row turns into the symbol you have most of). Laurel Wreath (beat your best win on this debt and it pays 3x).
 - **Hades**: Pomegranate (a seed is +3 spins and +10% on this debt, six seeds). Hades' Ledger (once per debt, push half onto the next plus 25%).
@@ -87,26 +91,47 @@ The user wanted variety, relics that also suit a build around one symbol, nothin
 - What changes tiles before anything is counted is in `pre` on the result of `spin()`, in the order you see it: storm, mask, luck, vines. `PRE` in `game.js` plays each kind. `L.price()`, `L.restock()` and `L.canPay()` are the only right way to ask what something costs or whether paying is allowed.
 - Out of spins and short, but a seed, the ledger or the dice could still save you: `stuck()` holds the deadline until the player uses one or taps DONE. Their buttons are `push`, `seed` and `dice` in `index.html`.
 
+### The 47 from 2027-01-01
+The user wanted relics like CloverPit's charms, and more that raise what winning lines are worth.
+- **One per symbol, four kinds** (`BASKET`, `REPEAT`, `GOLDEN`, `TITHE`, in symbol order): baskets make that symbol's lines go off twice and wear out after 9 refills of the spins (Messenger's Bag is the boots one and goes off 3 times), the other three bring that symbol's Repeat, Golden or Tribute tiles.
+- **For lines**: Mason's Chisel (Carved tiles). Spilled Wine (4 or more in a row makes every line pay +20% until the spins refill). Painted Vase (5 in a row doubles every line until the spins refill). Tooth Necklace (more for the teeth you hold). First Blood (every line goes off twice on the first spin after a refill). Scroll of the Dead (cursed: lines pay 3x, Hades forces double or nothing twice as often). Ixion's Wheel (2 dead spins in a row make every line pay more for good).
+- **For everything or for symbols**: Pythagoras' Star (+1x, and +0.25x for good after any spin with 5 or more wins; the user agreed to +1x of growth, which won 7 runs in 10). Hero's Steam Engine (2 dead spins in a row make every symbol worth more for good). Dung Beetle (feed Hades a relic, or let one break, and every symbol is worth 25% more for good). Ostrakon (your most common symbol shows up even more). Antikythera Machine (35% of spins, every line goes off twice). Nepenthe (a spin with just one win turns it into your best-paying symbol, never forks).
+- **Used up at once, no slot**: Lucky Find (30% of the debt in coins) and Cadmus' Teeth. They are in `INSTANT`.
+- **Key to the Underworld** makes forks as common as owls. The only exception to forks being the rarest. It is rare in the shop and only turns up once the player has reached Elysium (`hades-won`).
+- `find()` returns lines, `score()` works out what they pay: `base`, `go` (how often a line goes off), `goes` (what each go paid, because Golden tiles raise the next one) and `trib`.
+
+### Storage, seeds and the shop
+- The clay jar beside the machine holds 3 spare relics that do nothing until you swap them in. Never cursed ones. `stow` rules are in `logic.js`, `showStore()` and `pickSwap()` in `game.js`.
+- Every run has a seed, shown in the settings and at the end. Reels, shop, shards and the rest each draw from their own stream (`draw(s,'reel')`), and where each one is up to is saved with the run, as soon as a spin starts, so closing the game can't change a result. A typed seed does not count for the best run and unlocks nothing. **Never use `Math.random()` for a rule**, only for looks.
+- The pillars lean towards gods you already have relics from. Restocks can be bought again, for more teeth each time. The Oracle swaps her shards for 5 teeth.
+
 ## Getting around
 There are no menu buttons for places. You drag to look and tap a thing to walk to it; BACK or tapping away returns you to the machine.
+- The user asked on 2026-12-31 to stand closer to the slot, but not so close that it fills the screen. At `VIEWS.machine` the YOU OWE sign, the mouth, both relic racks and some of the room must stay in view on a phone.
 - In `game.js`: `VIEWS` is where you stand at each place, `HOME` where you look from, `PLACES` the invisible boxes you tap, `TAGS` the names that float over them, `visit()` walks there.
 - Tapping a relic beside the machine leans in and opens its card (`lean`). There is no relics page any more.
 - The marble slab on the floor opens the LINES page. The padlock on the rack (`bolt`) sells the next relic slot.
 - The Oracle: `ORA` is her spot, `layOut()` puts the shards down, `choose()` lifts one, `takeShard()` keeps it.
+- The Great Scroll: a marble stand by the door (`DESK`), `openScroll()`. It lists every relic with a picture, by god, with a filter for what you own and for each symbol (`HELPS` in `logic.js`). The Key stays hidden until Elysium has been reached.
+- The storage jar: `JAR` is its spot, `stowShow()` puts the spare relics in the straw.
+- Tapping the win number opens where it came from (`openWhy()`), tapping a special tile says what it is (`tellTile()`), tapping during a long chain rushes it (`rush`).
+- Help, back to the main menu and Give up are in the settings. New run warns when a run is going.
 
 ## Files
 | File | What it does |
 | --- | --- |
 | `index.html` | page, styles, buttons |
 | `logic.js` | all rules, no graphics, runs in Node |
-| `ui.js` | pixel font, frames, icons |
+| `font.js` | the letters: Almendra SC packed as text (SIL Open Font License, see `fonts/OFL.txt`), drawn a little thicker than it comes |
+| `ui.js` | frames and icons |
+| `relics.js` | one sheet with a small picture of every relic, made by `tools/thumbs.js` |
 | `sprites.js` | reel symbols and wall paintings (made by `tools/sprites.py`) |
 | `render.js` | renderer: light, reflections, shadows, glow, grain, speed tricks |
 | `phone.js` | how phones draw (does nothing on a PC), see Phone copy |
 | `boot.js` | unpacks `models/`, then starts `game.js` |
 | `game.js` | room, machine, shop, animations, and which sound plays when |
 | `sound.js` | plays the sounds and the music, volume and vibration settings |
-| `sounds/` | `fx.js` (162 sounds) and `music.js` (9 pieces), MP3s packed as text, made by `tools/sounds.py` |
+| `sounds/` | `fx.js` (sounds, made by `tools/sounds.py`), `music.js` (the first song) and three `song_*.js` (made by `tools/songs.py`), MP3s packed as text |
 | `models/` | one file per model, listed in `models/index.js` |
 | `tools/` | Blender scripts that make every model and texture |
 
@@ -125,6 +150,8 @@ blender --background --factory-startup --python tools/bake.py -- hades:head reli
 - **The Oracle's mask** (`oracle:face`, `mask()` in `tools/oracle.py`) is a Greek tragedy mask the user asked for from a photo: ours is our own sculpt. The purple glow behind the eyes belongs to `oracle:gear`. Her neck and shoulders are built in `torso()` from real body measurements and matched to lines the user drew: a bare, straight, slim olive neck, and no lumps. Her hood is a hollow shell with a dark inside, never a filled block.
 - `Clay` starts filled with .2, which is far away in game units but not in centimetres: set `c.D[:] = 9.` when working in centimetres, or blobs float beside the model.
 - `make()` bakes hard things, `make_clay()` sculpted ones. A colour made with `K('gold', 0x...)` carries its material. Meshes named `relic_<id>_glow` are drawn unlit on top of `relic_<id>`.
+- The 47 newest relics are in `relics_symbols`, `relics_more3` and their neighbours, baked with `--small` to stay under the size limit. `places.py` has the storage jar and the scroll stand.
+- **After baking a relic, run `node tools/thumbs.js`** and open http://localhost:8767/ until it says Done, or the Great Scroll shows the old picture.
 - `slim.py` re-saves the pictures in finished models a little lighter without baking. New bakes already use that quality.
 - `tools/sprites.py -- --pack` renders the reel symbols again. With `--out <folder>` it packs only the pictures that are in that folder. The Minotaur on the reels (`s8`) is `tools/beasts.py`, the running deer (`deer`) is the Golden Hind model.
 - **Snake skin**: the user asked for a real scale texture from the web and loves the orange and red one. It is in `tools/textures/` with its source and licence in `SOURCES.txt` (TextureCan, CC0). The material is `snakeskin` for its own colours (Hydra) and `scales` to dye it in the colour of the part, with darker ringed patches. `scales_leopard` and `scales_olive` have a patch colour of their own; add more in the list under `_snake` in `tools/kit.py`. The user wants the colours to suit the snake: Medusa's are greens, Aegis' emerald against the gold, Caduceus has a cream and red-brown leopard snake (a real Greek species) and an olive one. The snakes on the slot machine (`machine_snakes`) are cast bronze on purpose.
@@ -145,7 +172,7 @@ blender --background --factory-startup --python tools/bake.py -- hades:head reli
 - On the new relics the game itself draws the bottle's glass, the torch's fire and the cloud's sparks (`bottleM`, `STIR`).
 - The reels fall in `roll()` (`game.js`): each column is a strip of the old symbols, a few at the real odds (`L.cell`), and the four new ones. It goes by the clock, so it takes the same time at any frame rate.
 - Animation speed is a player setting (`tempo`: 0.5x, 0.75x or 1x, saved as `hades-speed`). The user picked 0.5x as the normal speed. It covers every reel spin and how long winning lines stay lit. Relic effects (candle, Kraken, lightning) keep their own speed because their sounds are timed to them.
-- Volume, vibration and animation speed are in `openSettings()`.
+- Volume, vibration, animation speed, skipping the song, less shaking and the fps counter are in `openSettings()`.
 - The marks on the reels are drawn by `mark()` in `game.js` from the normal symbol pictures: gold plating, twelve frames of fire that start at the symbol's outline, blue ghosts, and a tooth (`tools/sprites.py -- tooth`). They are prepared in small steps while the title is up.
 - Relics beside the machine that have a foot stand on an iron shelf (`machine:shelf`), the rest hang from the rack's hooks. `STANDS` in `game.js` lists which ones stand. In the shop, whatever rests on a pillar has to fit inside about .28 wide and deep.
 - Do not use `tube()` with 4 or 5 sides for anything round: those are meant to look angular. Points in a script are x, y up, z towards you; anything that builds its own corners has to pass them through V().
@@ -157,7 +184,7 @@ blender --background --factory-startup --python tools/bake.py -- hades:head reli
 - A relic's textures only go to the graphics card while it is in the shop or on the machine.
 
 ## Phone copy
-`tools/phone.py` makes a light copy in another folder (the user's is `Documents\Hades-Due phone`): 91 MB, about a quarter of the triangles. A relic only loads its pictures while it is on a pillar or on the machine. It only reads the full models.
+`tools/phone.py` makes a light copy in another folder (the user's is `Documents\Hades-Due phone`): 127 MB, about a quarter of the triangles. A relic only loads its pictures while it is on a pillar or on the machine. It only reads the full models. Add model names after the part to make only those.
 
 ```
 blender --background --factory-startup --python tools/phone.py -- 0/4 --out <folder>     (also 1/4, 2/4, 3/4 side by side, about 3 minutes)
@@ -180,20 +207,21 @@ blender --background --factory-startup --python tools/phone.py -- code --out <fo
 ## Known gaps
 - "Round" still shows to players in older text: the counter, the title page and a few relics.
 - Balance was only tested with simulated players, not real ones.
-- The Oracle, shards, luck, the new glove and the new controls were tested on the PC in phone sizes, not yet on the user's phone.
-- The 20 newest relics were tested with a robot player in the PC and phone versions, not yet on the user's phone.
+- The 47 newest relics, the special tiles, storage, the Great Scroll, the new sounds and songs were tested on the PC in phone sizes with robot players, not yet on the user's phone.
 - On the user's phone the copy runs at 27 to 33 fps (30 December 2026), and they are happy with that. The APK still needs Three.js bundled instead of loaded from a CDN.
 
 ## Next
 1. Fix whatever the user finds playing the phone copy, then the APK.
 
-Size: about 540 MB of the 600 allowed. Every relic now has its own model.
+Size: about 685 MB of the 700 allowed. Every relic has its own model.
 
 ### Sound
 
 - Everything is made from maths in `tools/sounds.py`, nothing is sampled or downloaded. Run it in Blender: `-- fx` and `-- music` (about 45 s each, they can run side by side). `-- fx coin drop1` only makes and measures those and writes nothing. `-- add name name` puts only those into `fx.js` and leaves the rest exactly as they are. Every sound has a loudness and an amount of room echo next to its name.
 - In the game: `sfx('name',{v,rate,pan,when})`. Names with a number on the end are different takes and one is picked at random. `SOUND.count` lists what has been played, handy for testing.
-- Music: D Hijaz (D Eb F# G A Bb C) in a slow 7/8, counted 3+2+2, played on lyre, bouzouki, aulos and frame drum. `base` always loops, `tense` fades in as the spins run out before a debt is due, and a random tune comes in every four bars with rests in between. `mood()` in `game.js` sets the mix for each spot. It is muffled at Hades' window and drops out during double or nothing and death.
+- Music: four songs, all in the notes D Eb F# G A Bb C so the win notes fit: Down in the Pit (the first one, a slow 7/8), The Ferryman (rowing, slow 6), Feast of Dionysus and Gates of Tartarus. A new one starts when a debt is paid, never the same twice in a row, and Gates always plays on the last 3 debts. Only the one that plays is in memory. `cue()` and `change()` in `sound.js`. **The user never wants it to sound happy**: "being in the pit with hades isnt supposed to be happy".
+- In each song `base` always loops, `tense` fades in as the spins run out before a debt is due, and a random tune comes in every four bars with rests in between. `mood()` in `game.js` sets the mix for each spot. It is muffled at Hades' window and drops out during double or nothing and death.
+- Coins: the user found the first ones thin and tinny. They are heavier now and clatter like a real recording: about 15 tiny hits in 40 ms, two coins ringing at different pitches. The jackpot is 11 seconds of explosions and raining coins, and coins fall on screen as long as it sounds (`JACKPOT`).
 - Win notes climb D F# G A C, so they always fit the music.
 - **Several wins in one spin** build up: next note, more coins, harder drums, shorter waits, a bigger and hotter number. `sizeOf()` picks the ending: a line, a few, big, or jackpot (7+ wins, or a total close to the debt). Checked over 36,000 spins with the current debts: about 29 to 35% end as a line, 21 to 31% a few, 6 to 15% big, 1 to 5% jackpot.
 - The coins that fly out of the mouth are one instanced mesh (`loot`, up to 170), so they cost almost nothing.
