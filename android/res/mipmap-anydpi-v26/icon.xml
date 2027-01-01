@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- gold with the name on it. Phones cut it to their own shape: only the middle two thirds are sure to show -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@mipmap/icon_gold"/>
+  <foreground android:drawable="@android:color/transparent"/>
+</adaptive-icon>

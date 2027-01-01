@@ -9,7 +9,7 @@ Phone game, played sideways. Roguelike slot machine in the style of CloverPit (o
 - Refine ideas before building big changes. Relics are reviewed god by god: a short table of what each does and what object it is, your recommendations, then build once they agree.
 - Ask before deleting anything. They have free rein on for the look (Blender or whatever is needed).
 - Picky about models, and right to be: smooth not blocky, realistic shapes, nothing floating, no fused fingers or webbing (fingers have joints, thumbs are normal sized and properly attached), footwear that looks like footwear, and nothing that looks like clay.
-- Total game size must stay at 750 MB or below (raised from 730 on 1 January 2027), and it has to run on their phone. They want to work out how to slim it down once everything is done.
+- Total game size must stay at 750 MB or below (raised from 730 on 1 January 2027), and it has to run on their phone. That is the full PC version. What goes on the phone is the phone copy: 122 MB, 94 MB as an APK.
 
 ## Setting and look
 - First person in a grimy underworld cell, 3D. Greek black-and-orange pottery style for painted things. Dark stone and dirt floor, Greek torches, no hanging lamp.
@@ -220,13 +220,17 @@ blender --background --factory-startup --python tools/bake.py -- hades:head reli
 - A relic's textures only go to the graphics card while it is in the shop or on the machine.
 
 ## Phone copy
-`tools/phone.py` makes a light copy in another folder (the user's is `Documents\Hades-Due phone`): about 160 MB, about a quarter of the triangles. A relic only loads its pictures while it is on a pillar or on the machine. It only reads the full models. Add model names after the part to make only those.
+`tools/phone.py` makes a light copy in another folder (the user's is `Documents\Hades-Due phone`): 122 MB, about a quarter of the triangles. A relic only loads its pictures while it is on a pillar or on the machine. It only reads the full models. Add model names after the part to make only those.
 
 ```
 blender --background --factory-startup --python tools/phone.py -- 0/4 --out <folder>     (also 1/4, 2/4, 3/4 side by side, about 3 minutes)
 blender --background --factory-startup --python tools/phone.py -- code --out <folder>    (code and sounds only, seconds)
 blender --background --factory-startup --python tools/phone.py -- lite 0/4 --out <folder>  (also 1/4, 2/4, 3/4 side by side, under a minute: light versions for turning. Run again whenever the phone's models change)
+blender --background --factory-startup --python tools/phone.py -- pics 0/4 --out <folder>  (only the pictures again, the shapes stay)
+node tools/squeeze.js <folder> 0/4      (last, after the models or the light versions were made: also 1/4, 2/4, 3/4 side by side, 20 seconds)
 ```
+
+- **Slimmed on 1 January 2027, 162 to 122 MB, nothing visible lost.** Pictures are WebP now (`fine()` has the quality: coins, symbols and the machine get more, they went blocky at the relics' setting). `squeeze.js` stores places, directions and picture places no finer than a phone can show, and puts triangles in an order the graphics chip likes: about 1.1 corners worked out per triangle instead of 1.9. Checked by reading both copies back (same triangles, nothing moved more than .13 mm) and by drawing all 274 shapes in both, front and back.
 
 - Never copy `index.html` over by hand: the copy's own version sets `window.PHONE`, and without it a phone gets the heavy PC drawing. Use the `code` line above.
 - Picture sizes are in `BIG` and `sizes()`, triangle limits in `budget()`.
@@ -253,11 +257,24 @@ blender --background --factory-startup --python tools/phone.py -- lite 0/4 --out
 - Balance was only tested with simulated players, not real ones.
 - Deals, rivers, the daily run, the anvil and the last bet were played through by a robot on the real screens in the phone copy (915x412 and 667x375), not yet on the user's phone.
 - The new double or nothing, the twists, the starting gods, the unlocks, the newest relics, the special tiles, storage, the Great Scroll, the new sounds and songs were tested on the PC in phone sizes with robot players, not yet on the user's phone.
-- On the user's phone the copy ran at 27 to 33 fps on 30 December 2026 and about 20 on 1 January 2027, while it was also casting and recording. After the fourth round the user measured about 25 while turning and said that is fine. Their screen recorder stops at the first touch in the game; the cause is unknown and they said not to worry about it. The APK still needs Three.js bundled instead of loaded from a CDN.
+- On the user's phone the copy ran at 27 to 33 fps on 30 December 2026 and about 20 on 1 January 2027, while it was also casting and recording. After the fourth round the user measured about 25 while turning and said that is fine. Their screen recorder stops at the first touch in the game; the cause is unknown and they said not to worry about it.
+
+## The APK
+`android/` is the app: one Java file with a full screen web view that plays the game out of the app's own files, no internet permission. `tools/apk.py` packs it in about 20 seconds without Gradle: it takes the phone copy, puts Three.js in, leaves out `bars.js`, signs it and checks every file inside.
+
+```
+python tools/apk.py --game <phone copy> --tools <tools folder> --key <key folder> --work <scratch folder> --out <file.apk> --version 1.1 --code 2
+```
+
+- **Raise `--code` by one for every version the user gets**, or the phone refuses the update. 1.0 was code 1.
+- **The signing key must stay the same and must never be committed.** Without it nobody can update: they would have to uninstall and lose their saves. On the user's PC: `Documents\Elysium or Bust signing key`. The tools (JDK 17, build tools 35, platform 35, Three.js r128) are in `Documents\Android build tools`.
+- Never change the package name `com.elysiumorbust.game` or the made up address in `MainActivity.java`: saves belong to them.
+- The icon is the user's idea: gold, the name on three lines, a Greek key border. `android/icon.ps1` draws it. Phones only show the middle two thirds, so the border is a ring.
+- Tested by opening the finished APK and playing its files in a desktop browser with everything else blocked. Then the user installed 1.0 on their phone on 1 January 2027: "Perfect fps everything works perfectly".
 
 ## Next
 1. Fix whatever the user finds playing the phone copy.
-2. Make the game smaller, then the APK.
+2. The APK is made and runs well on the user's phone (above). Later versions: a higher `--code`, the same key.
 
 Size: about 726 MB of the 750 allowed. Every relic has its own model.
 
@@ -272,7 +289,7 @@ Size: about 726 MB of the 750 allowed. Every relic has its own model.
 - **Several wins in one spin** build up: next note, more coins, harder drums, shorter waits, a bigger and hotter number. `sizeOf()` picks the ending: a line, a few, big, or jackpot (7+ wins, or a total close to the debt). Checked over 36,000 spins with the current debts: about 29 to 35% end as a line, 21 to 31% a few, 6 to 15% big, 1 to 5% jackpot.
 - The coins that fly out of the mouth are one instanced mesh (`loot`, up to 170), so they cost almost nothing.
 - Sounds were judged by measurements (loudness, what a phone speaker can play, spectrum), not by ear. Nobody has checked them on a real phone.
-- The APK needs the VIBRATE permission for the vibration setting to do anything.
+- The app asks for VIBRATE only, for the vibration setting.
 
 To stay under the old 400 MB limit, the pictures of eight heavy models (`arch`, `machine_trim`, `machine_body`, `jar_stand`, `relic_phoenix`, `relic_icarus`, `relic_thread`, `relic_eagle`) were saved again at a lower JPEG quality (86/82/85 instead of 92/90/91). Baking one of them again brings the bigger pictures back, about 1 to 2 MB each, unless `OPT['jpg']` in `tools/kit.py` is lowered first. The sigil relics already do that in `relics_sigil.py`.
 

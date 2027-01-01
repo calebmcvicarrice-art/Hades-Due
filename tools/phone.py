@@ -2,17 +2,21 @@
 # blender --background --factory-startup --python tools/phone.py -- 0/4 --out <folder>      parts 0/4 to 3/4 can run side by side, about 3 minutes.
 # blender --background --factory-startup --python tools/phone.py -- code --out <folder>     copies the code and the sounds, a few seconds
 # add names after the part to only make those
+# blender --background --factory-startup --python tools/phone.py -- pics 0/4 --out <folder>  only makes the pictures again, the shapes stay. About a minute, all four side by side
+# node tools/squeeze.js <folder>  last of all: puts the shapes in order and drops what no phone can show
 # blender --background --factory-startup --python tools/phone.py -- lite 0/4 --out <folder>  light versions of the phone's models, drawn only while the camera moves (models/lite_0.js to lite_3.js). Run all four again after the models change
 import bpy, os, sys, re, json, gzip, base64, shutil, struct, tempfile, numpy as np
 from mathutils import kdtree
 import OpenImageIO as oiio
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); args = sys.argv[sys.argv.index('--') + 1:]; i = args.index('--out'); OUT = args[i + 1]; del args[i:i + 2]
 sys.path.insert(0, HERE); import kit; kit.OUT = os.path.join(OUT, 'models'); os.makedirs(kit.OUT, exist_ok=True); TMP = tempfile.mkdtemp()
-first = args.pop(0); lite = first == 'lite' and tuple(map(int, args.pop(0).split('/'))); part, parts = map(int, first.split('/')) if first not in ('code', 'lite') else (999, 1000); SRC = os.path.join(ROOT, 'models'); names = args or [f[:-3] for f in sorted(os.listdir(SRC)) if f.endswith('.js') and f not in ('index.js', 'hair_tex.js', 'bars.js')]
+first = args.pop(0); lite = first == 'lite' and tuple(map(int, args.pop(0).split('/'))); only = first == 'pics'; first = args.pop(0) if only else first; part, parts = map(int, first.split('/')) if first not in ('code', 'lite') else (999, 1000); SRC = os.path.join(ROOT, 'models'); names = args or [f[:-3] for f in sorted(os.listdir(SRC)) if f.endswith('.js') and f not in ('index.js', 'hair_tex.js', 'bars.js')]
 
 # pictures: (colour, shine, bumps) in pixels across. Memory on the graphics card is what a phone runs out of first
 BIG = {'wall': (2048, 512, 1024), 'floor': (1024, 512, 1024), 'arch': (1024, 512, 1024), 'head_skin': (1024, 512, 1024), 'machine_trim': (1024, 512, 1024), 'machine_body': (1024, 512, 1024), 'column': (1024, 512, 512), 'chest_skin': (1024, 512, 1024), 'chest_robe': (1024, 512, 512), 'head_crown': (1024, 512, 512), 'machine_jaw': (1024, 512, 512), 'machine_spine': (1024, 512, 512), 'pillar': (1024, 512, 512), 'storage': (1024, 512, 512), 'lectern': (1024, 512, 512), 'lectern_paper': (1024, 256, 256), 'jar_stand': (1024, 512, 512), 'arm_skin': (1024, 512, 512), 'arm_gear': (512, 256, 512), 'bars': (1024, 512, 512), 'door': (1024, 256, 512), 'grip_skin': (1024, 256, 512), 'stele': (1024, 512, 512), 'oracle': (1024, 512, 512), 'oracle_gear': (1024, 512, 512), 'oracle_mask': (1024, 512, 512), 'oracle_table': (1024, 512, 512), 'forge': (1024, 512, 1024), 'soul': (1024, 512, 512)}
 def sizes(name, w): return BIG.get(name) or ((768, 384, 512) if name.startswith('relic_') and w > 1024 else (512, 256, 512) if w > 512 else (256, 256, 256))
+# WebP quality of the same three. Relics at this are closer to the full pictures than JPEG at 82, 76 and 80, and a third smaller. Coins, symbols and the machine are small, shiny and always in view: below this they get blocky smears
+def fine(name): return (76, 70, 70) if name.startswith('relic_') else (82, 76, 84) if name in BIG else (88, 84, 90)
 # triangles: share kept, and the most one shape may have
 def budget(name, n): keep, top = {'head_skin': (.5, 30000), 'head_hair': (.55, 125000), 'chest_skin': (.5, 16000), 'chest_robe': (.45, 26000), 'coin': (.45, 400), 'grip_gear': (1, 60000), 'arm_gear': (.6, 18000), 'machine_trim': (.3, 42000), 'oracle_gear': (.22, 32000), 'forge': (.22, 34000)}.get(name, (.28, 26000)); return min(max(n * keep, min(n, 1800)), top)
 
@@ -54,20 +58,20 @@ def lighter(d, want, own=False):
         if k in d: e[k] = d[k][first[near[vi[f2]]]]
     bpy.data.meshes.remove(me); return e
 def picture(raw, w, q):
-    a, b = os.path.join(TMP, 'a.jpg'), os.path.join(TMP, 'b.jpg'); open(a, 'wb').write(raw); im = oiio.ImageBuf(a); s = im.spec()
+    a, b = os.path.join(TMP, 'a.jpg'), os.path.join(TMP, 'b.webp'); open(a, 'wb').write(raw); im = oiio.ImageBuf(a); s = im.spec()
     if s.width > w: im = oiio.ImageBufAlgo.resize(im, 'lanczos3', 0, oiio.ROI(0, w, 0, max(1, s.height * w // s.width), 0, 1, 0, s.nchannels))
-    o = oiio.ImageSpec(im.spec().width, im.spec().height, 3, 'uint8'); o.attribute('Compression', 'jpeg:%d' % q); f = oiio.ImageOutput.create(b); f.open(b, o); f.write_image(im.get_pixels('uint8')[..., :3]); f.close(); return open(b, 'rb').read()
+    o = oiio.ImageSpec(im.spec().width, im.spec().height, 3, 'uint8'); o.attribute('Compression', 'webp:%d' % q); f = oiio.ImageOutput.create(b); f.open(b, o); f.write_image(im.get_pixels('uint8')[..., :3]); f.close(); return open(b, 'rb').read()
 
 was = now = t0 = t1 = card = 0
 for name in names[part::parts]:
     text = open(os.path.join(SRC, name + '.js')).read(); m = re.match(r'MODEL\("([^"]+)","([^"]*)",\[(.*)\]\);\s*$', text, re.S); u = np.frombuffer(gzip.decompress(base64.b64decode(m.group(2))), np.uint8); hl = struct.unpack('<I', u[:4].tobytes())[0]; prims = []; x0 = x1 = 0
-    for h in json.loads(u[4:4 + hl].tobytes()):
+    for h in json.loads(u[4:4 + hl].tobytes()) if not only else ():
         d = decode(u, 4 + hl, h); n = len(d['idx']) // 3; e = lighter(d, budget(name, n)); x0 += n; x1 += len(e['idx']) // 3; prims.append((h['name'], e, h['kind']))
     pics = [base64.b64decode(p) for p in re.findall(r'"([^"]*)"', m.group(3))]
-    if pics: w0 = oiio.ImageBuf; open(os.path.join(TMP, 'w.jpg'), 'wb').write(pics[0]); w = w0(os.path.join(TMP, 'w.jpg')).spec().width; pics = [picture(p, s, q) for p, s, q in zip(pics, sizes(name, w), (82, 76, 80))]
+    if pics: w0 = oiio.ImageBuf; open(os.path.join(TMP, 'w.jpg'), 'wb').write(pics[0]); w = w0(os.path.join(TMP, 'w.jpg')).spec().width; pics = [picture(p, s, q) for p, s, q in zip(pics, sizes(name, w), fine(name))]
     head, body = [], bytearray()
     for node, d, kind in prims: info, b = kit.pack_mesh(d); info.update(name=node, kind=kind, off=len(body)); head.append(info); body += b
-    j = json.dumps(head, separators=(',', ':')).encode(); gz = gzip.compress(struct.pack('<I', len(j)) + j + bytes(body), 9, mtime=0); e = lambda b: base64.b64encode(b).decode(); path = os.path.join(kit.OUT, name + '.js')
+    path = os.path.join(kit.OUT, name + '.js'); j = json.dumps(head, separators=(',', ':')).encode(); gz = base64.b64decode(re.match(r'MODEL\("[^"]+","([^"]*)"', open(path).read()).group(1)) if only else gzip.compress(struct.pack('<I', len(j)) + j + bytes(body), 9, mtime=0); e = lambda b: base64.b64encode(b).decode()
     with open(path + '.part', 'w') as f: f.write('MODEL("%s","%s",[%s]);\n' % (name, e(gz), ','.join('"%s"' % e(b) for b in pics)))
     os.replace(path + '.part', path); size = os.path.getsize(path); was += len(text); now += size; t0 += x0; t1 += x1; print('SAY %-16s %7d -> %6d triangles, %5.1f -> %4.2f MB' % (name, x0, x1, len(text) / 1048576, size / 1048576), flush=True)
 # ---------- light versions ----------

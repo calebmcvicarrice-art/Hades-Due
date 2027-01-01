@@ -30,7 +30,7 @@ const shape=(h,u,start)=>{const base=start+h.off,g=new THREE.BufferGeometry(),ix
    g.setAttribute(k,window.PHONE?slim(k,out,w):new THREE.BufferAttribute(out,w))}
   if(g.attributes.uv)g.setAttribute('uv2',g.attributes.uv);return g};
 async function unpack(name,[mesh,pics]){const[u,head,start]=await open(mesh);
- const blobs=await Promise.all(pics.map(async b=>(await data(b,'image/jpeg')).blob())),lazy=name.startsWith('relic_'),tex=blobs.map((b,i)=>lazy?texture(i===0):picture(b,i===0));if(lazy&&tex.length)relics[name]={tex,blobs,on:null};
+ const blobs=await Promise.all(pics.map(async b=>(await data(b,b.startsWith('UklG')?'image/webp':'image/jpeg')).blob())),lazy=name.startsWith('relic_'),tex=blobs.map((b,i)=>lazy?texture(i===0):picture(b,i===0));if(lazy&&tex.length)relics[name]={tex,blobs,on:null};
  // relics glow by a hair, so they never drown in the shadows beside the machine
  for(const h of head){await rest();const g=shape(h,u,start);GEO[h.name]=g;const skinning=!!g.attributes.skinIndex;
   if(h.kind==='glow')SKIN[h.name]=new THREE.MeshBasicMaterial({vertexColors:true,fog:false,skinning,side:THREE.DoubleSide});
