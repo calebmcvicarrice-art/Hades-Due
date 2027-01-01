@@ -166,7 +166,7 @@ const draw=(s,k)=>{let t=s.rng[k]=s.rng[k]+0x6D2B79F5|0;t=Math.imul(t^t>>>15,1|t
 function newState(o={}){const seed=cleanSeed(o.seed)||newSeed(),rng=sow(seed);return begin({v:2,seed,typed:!!cleanSeed(o.seed),open:!!o.key,rng,coins:0,teeth:4,debt:0,round:1,spins:8,total:0,roundWin:0,relics:[],spare:[],slots:8,shop:[],restocks:0,streak:0,push:0,ember:0,count:0,shards:{},offer:null,keep:0,queue:[],looked:true,eyesUsed:0,aegisUsed:0,hunt:-1,pearl:0,removed:-1,heel:-1,pandora:null,evil:null,held:null,medusaUsed:false,collarUsed:0,endless:false,dead:false,lastWin:0,diceUsed:0,web:[],mino:-1,snare:0,edge:0,chest:0,charge:0,best:0,eaten:0,swell:0,due:0,next:0,pushes:0,asleep:null,hydraUsed:false,
  grow:Array(8).fill(0),carved:0,wheel:0,engine:0,crumbs:0,star:0,puddle:0,brew:0,vased:false,nailed:[],buds:0,sprout:-1,fresh:true,first:false,dry:0,cold:0,life:{},broke:[],gripped:false,big:0,wins:0,made:Array(8).fill(0),grid:Array.from({length:20},()=>({i:rnd({rng},'reel',4),s:null})),
  god:-1,locked:(o.locked||[]).slice(),foe:null,calm:-1,charm:-1,nap:false,naps:0,hold:-1,kept:null,bounty:null,haggled:false,sea:0,
- river:Math.max(0,Math.min(5,o.river|0)),faded:null,daily:o.daily||null,bid:null,dealt:[],taken:0,refused:0,pact:null,bless:0,blind:0,duel:null},o)}
+ river:Math.max(0,Math.min(5,o.river|0)),faded:null,daily:o.daily||null,bid:null,dealt:[],taken:0,refused:0,pact:null,bless:0,blind:0,duel:null,lure:Array(8).fill(0)},o)}
 // the god you picked gives you a relic instead of half your teeth
 function begin(s,o){if(s.river>2)s.teeth=0;send(s);if(!(o.god>=0))return s;s.god=o.god;s.foe=null;send(s);s.teeth=s.river>2?0:2;const get=id=>{s.relics.push(id);gain(s,RELICS[id])};PATRON[s.god][0].forEach(get);
  if(s.god===7){const l=R.filter(a=>a[2]===8&&!hid(s,a[0]));if(l.length)get(l[rnd(s,'fate',l.length)][0])}post(s);return s}
@@ -207,12 +207,14 @@ const barren=(s,i)=>(i===s.heel&&has(s,'heel')>0)||(evil(s,'blight')&&s.evil.i==
 // Sisyphus' Rock: half pay on the first spin, then half as much again on top each time
 const rockPay=n=>.5*Math.max(1,n);
 function debtOf(s){let d=s.debt<DEBTS.length?DEBTS[s.debt]:DEBTS[DEBTS.length-1]*Math.pow(2,s.debt-DEBTS.length+1);if(s.river>0)d=Math.round(d*1.25);if(has(s,'icarus'))d=Math.round(d*1.5);return Math.round(d*(1+.1*(s.swell||0)))+(s.due||0)} // swell: seeds eaten, due: what Hades' Ledger moved here or away
-function perRound(s){return Math.max(3,8+has(s,'feet')-has(s,'grip')-(evil(s,'slow')?1:0))+(foe(s)==='charon'?4:0)}
+function perRound(s){return Math.max(3,8+has(s,'feet')-has(s,'grip')-(evil(s,'slow')?1:0)-(s.pact==='tired'?1:0))+(foe(s)==='charon'?4:0)}
 
 // how often each symbol lands right now, and how often it comes as a special tile. plain: without any relics
 function odds(s,plain){
  const w=WEIGHT.map((v,i)=>i===s.removed?0:(i===7&&!plain&&has(s,'key')?WEIGHT[2]:v)*(plain?1:1+BOOST[i]*(has(s,MORE[i])+(i===3||i===4?BELT*has(s,'belt'):0))));
  if(!plain&&has(s,'ostrakon')){const i=top(w);w[i]+=WEIGHT[i]*BOOST[i]*has(s,'ostrakon')}
+ // deals with Hades: exactly that much more often than without them, whatever else is on the machine. The symbols without a deal make room
+ if(!plain&&s.lure&&s.lure.some(n=>n)){const t=w.reduce((a,b)=>a+b),up=w.map((v,i)=>v*Math.pow(1+LURE,s.lure[i])),sum=f=>w.reduce((a,_,i)=>a+(s.lure[i]?f[i]:0),0),was=sum(w),now=sum(up),fit=Math.min(1,.9*t/now);if(was<t)w.forEach((v,i)=>w[i]=s.lure[i]?up[i]*fit:v*(t-now*fit)/(t-was))}
  const all=plain?[]:SIGILS.map(([k,p,a,b])=>[k,p*(has(s,a)+(b?has(s,b)/2:0))]);
  return{w,sum:w.reduce((a,b)=>a+b),sig:plain?null:w.map((_,i)=>[...all.map(([k,p])=>[k,p+(k==='repeat'?OFTEN[i]*has(s,REPEAT[i]):k==='golden'?GILD[i]*has(s,GOLDEN[i]):0)]),['tribute',PAID[i]*has(s,TITHE[i])]].filter(q=>q[1]>0))}}
 const top=w=>{let i=0;for(let k=1;k<7;k++)if(w[k]>w[i])i=k;return i},common=s=>{const w=odds(s).w;return top(w)};
@@ -484,7 +486,7 @@ function stock(s){const k=s.hold;let h=k>=0?s.shop[k]&&s.shop[k].id?{...s.shop[k
   let pool=R.filter(a=>(special?a[2]>7:a[2]===g)&&free(a));if(!pool.length)pool=R.filter(free);
   const id=oneOf(s,'shop',pool)||oneOf(s,'lock',R.filter(free));if(id)used.add(id);return {god:g,id}});
  if(h)s.shop[k]=h;else s.hold=-1;if(shutShop(s)){s.kept=h&&{...h};s.shop.forEach(q=>q.id=null)}}
-const shutShop=s=>foe(s)==='thanatos',canHold=(s,k)=>s.god===2&&!!s.shop[k]&&!!s.shop[k].id;
+const shutShop=s=>foe(s)==='thanatos'||s.pact==='shut',canHold=(s,k)=>s.god===2&&!!s.shop[k]&&!!s.shop[k].id;
 function hold(s,k){if(!canHold(s,k))return false;s.hold=s.hold===k?-1:k;return true}
 // spare: straight into the storage jar
 function buy(s,k,spare){const it=s.shop[k],r=it&&RELICS[it.id];if(!r||s.teeth<price(s,r.id))return false;const now=INSTANT.has(r.id);if(!now&&(spare?!canStow(s,r.id):s.relics.length>=s.slots))return false;
@@ -535,7 +537,7 @@ function newRound(s,same){s.puddle=0;s.vased=false;s.nailed=[];s.ember=0;s.strea
  const last=s.asleep;s.asleep=null;if(has(s,'torch')){const o=s.relics.filter(id=>!cursed(id)),q=o.length>1?o.filter(id=>id!==last):o;if(q.length)s.asleep=q[rnd(s,'fate',q.length)]}
  // Lethe: one relic forgets itself, another one than last time. Never a cursed one
  {const was=s.faded;s.faded=null;if(s.river>4&&(HARD.fade==='all'||HARD.fade==='first'&&!same||HARD.fade==='second'&&!same&&s.debt%2===0||HARD.fade==='late'&&same&&s.round===rounds(s))){const o=s.relics.filter(id=>!cursed(id)&&id!==s.asleep),q=o.length>1?o.filter(id=>id!==was):o;if(q.length>1||q.length&&s.relics.length>1)s.faded=q[rnd(s,'deal',q.length)]}}}
-const donChance=s=>DOOM*(1+has(s,'necro'))*(foe(s)==='hades'?3:1)*(s.pact==='loan'?3:1)*(s.river>3?HARD.fire:1);
+const donChance=s=>DOOM*(1+has(s,'necro'))*(foe(s)==='hades'?3:1)*(s.pact==='loan'?3:s.pact==='storm'?2:1)*(s.river>3?HARD.fire:1);
 // remove a single-use relic (or end Pandora's loan of it)
 function shatter(s,id){const k=s.relics.indexOf(id);if(k>=0){s.relics.splice(k,1);crumble(s)}else s.pandora=null}
 // call when a round's spins hit zero. 'round' | 'deadline'
@@ -547,15 +549,27 @@ function doubleOrNothing(s){const g=[],o=odds(s,true);for(let x=0;x<5;x++)column
 
 // ---------- deals ----------
 // after debts 4, 7, 10 and 13 Hades offers you something for something. What he offers is drawn when you pay, so closing the game does not change it
-const PACTS=['gold','teeth','slot','double','loan','bless','bite'],dealOn=d=>d>3&&(d-4)%3===0;
+const PACTS=['gold','teeth','slot','double','loan','bless','bite','more0','more1','more2','more3','more4','more5','more6','more7'],LURE=.15,dealOn=d=>d>3&&(d-4)%3===0;
 const evils=s=>R.filter(a=>a[2]===8&&!hid(s,a[0])&&!holds(s,a[0])&&!s.shop.some(q=>q.id===a[0])).map(a=>a[0]);
+// more0 to more7: one symbol lands 15% more often for the rest of the run. Each has a price of its own, in the order of ICONS: [what it says, whether you can pay it, paying it]
+const TOLL=[[()=>'1 less spin per refill until you pay this debt',s=>perRound(s)>4,s=>{s.pact='tired';s.spins=Math.max(1,s.spins-1)}],
+ [()=>'5 teeth',s=>s.teeth>4,s=>{s.teeth-=5}],
+ [()=>'The Oracle gives you nothing for your next debt',()=>true,s=>{s.blind++}],
+ [()=>'The shop is shut until you pay this debt',s=>!shutShop(s),s=>{const h=s.hold>=0&&s.shop[s.hold];s.pact='shut';s.kept=h&&h.id?{...h}:null;s.shop.forEach(q=>q.id=null)}],
+ [s=>`This debt is 20% bigger: +${num(Math.round((debtOf(s)-(s.due||0))/(1+.1*(s.swell||0))*.2))}`,()=>true,s=>{s.swell=(s.swell||0)+2}],
+ [s=>`Half your coins: ${num(Math.ceil(s.coins/2))}`,s=>s.coins>=debtOf(s)*.05,s=>{s.coins-=Math.ceil(s.coins/2)}],
+ [()=>'Skulls come twice as often until you pay',()=>true,s=>{s.pact='storm'}],
+ [s=>`Half your teeth: ${Math.ceil(s.teeth/2)}`,s=>s.teeth>3,s=>{s.teeth-=Math.ceil(s.teeth/2)}]];
+const lured=id=>/^more\d$/.test(id)?+id[4]:-1,lureText=(s,i)=>`${Cap(MANY[i])} show up ${Math.round((Math.pow(1+LURE,s.lure[i])-1)*100)}% more often`;
+// he knows what you are after: how many of your relics and shards are about this symbol
+const lean=(s,i)=>s.relics.reduce((a,id)=>a+((HELPS[id]||[]).includes(i)?1:0),s.shards['i'+i]||0);
 // never one that gives you next to nothing, or that you could not pay for
-const fits=(s,id)=>{const some=s.coins>=debtOf(s)*.05;return id==='gold'?some&&s.teeth>1:id==='bite'?some&&s.teeth>2:id==='slot'?s.slots<12&&evils(s).length>0:id==='double'?rounds(s)>2:true};
-function tempt(s){const all=PACTS.filter(id=>fits(s,id));let o=all.filter(id=>!s.dealt.includes(id));if(!o.length){s.dealt=[];o=all}const id=o[rnd(s,'deal',o.length)];s.bid={id};if(id==='slot'){const l=evils(s);s.bid.r=l[rnd(s,'deal',l.length)]}}
+const fits=(s,id)=>{const some=s.coins>=debtOf(s)*.05,i=lured(id);if(i>=0)return i!==s.removed&&!barren(s,i)&&TOLL[i][1](s);return id==='gold'?some&&s.teeth>1:id==='bite'?some&&s.teeth>2:id==='slot'?s.slots<12&&evils(s).length>0:id==='double'?rounds(s)>2:true};
+function tempt(s){const all=PACTS.filter(id=>fits(s,id));let o=all.filter(id=>!s.dealt.includes(id));if(!o.length){s.dealt=[];o=all}o=o.flatMap(id=>Array(lured(id)<0?2:1+Math.min(2,lean(s,lured(id)))).fill(id));const id=o[rnd(s,'deal',o.length)];s.bid={id};if(id==='slot'){const l=evils(s);s.bid.r=l[rnd(s,'deal',l.length)]}}
 // [what you get, what it costs you], with the real numbers
-function bidText(s){const b=s.bid,d=debtOf(s);if(!b)return null;return b.id==='gold'?[`Your coins doubled: +${num(s.coins)}`,`All ${s.teeth} of your teeth`]:b.id==='teeth'?['10 teeth',`This debt is 30% bigger: +${num(Math.round((d-(s.due||0))/(1+.1*(s.swell||0))*.3))}`]:b.id==='slot'?['One more relic slot for this run',`It comes with ${RELICS[b.r].n} in it. ${RELICS[b.r].t}`]:b.id==='double'?['Everything pays double until you pay this debt','Your spins refill one time less']:b.id==='loan'?[`Half of this debt in coins, right now: +${num(Math.round(d/2))}`,'Skulls come 3 times as often until you pay']:b.id==='bless'?['Every symbol is worth 50% more for this run','The Oracle gives you nothing for the next 2 debts']:[`Your teeth doubled: +${s.teeth}`,`All your coins: ${num(s.coins)}`]}
-function shake(s){const b=s.bid;if(!b||s.dead)return null;s.bid=null;s.taken++;s.dealt.push(b.id);
- if(b.id==='gold'){s.coins*=2;s.teeth=0}else if(b.id==='teeth'){s.teeth+=10;s.swell=(s.swell||0)+3}else if(b.id==='slot'){s.slots++;s.relics.push(b.r);gain(s,RELICS[b.r])}else if(b.id==='double')s.pact='double';else if(b.id==='loan'){s.coins+=Math.round(debtOf(s)/2);s.pact='loan'}else if(b.id==='bless'){s.bless++;s.blind=2}else{s.teeth*=2;s.coins=0}return b}
+function bidText(s){const b=s.bid,d=debtOf(s);if(!b)return null;const i=lured(b.id);if(i>=0)return[`${Cap(MANY[i])} show up 15% more often for this run`,TOLL[i][0](s)];return b.id==='gold'?[`Your coins doubled: +${num(s.coins)}`,`All ${s.teeth} of your teeth`]:b.id==='teeth'?['10 teeth',`This debt is 30% bigger: +${num(Math.round((d-(s.due||0))/(1+.1*(s.swell||0))*.3))}`]:b.id==='slot'?['One more relic slot for this run',`It comes with ${RELICS[b.r].n} in it. ${RELICS[b.r].t}`]:b.id==='double'?['Everything pays double until you pay this debt','Your spins refill one time less']:b.id==='loan'?[`Half of this debt in coins, right now: +${num(Math.round(d/2))}`,'Skulls come 3 times as often until you pay']:b.id==='bless'?['Every symbol is worth 50% more for this run','The Oracle gives you nothing for the next 2 debts']:[`Your teeth doubled: +${s.teeth}`,`All your coins: ${num(s.coins)}`]}
+function shake(s){const b=s.bid;if(!b||s.dead)return null;s.bid=null;s.taken++;s.dealt.push(b.id);const i=lured(b.id);
+ if(i>=0){TOLL[i][2](s);s.lure[i]++}else if(b.id==='gold'){s.coins*=2;s.teeth=0}else if(b.id==='teeth'){s.teeth+=10;s.swell=(s.swell||0)+3}else if(b.id==='slot'){s.slots++;s.relics.push(b.r);gain(s,RELICS[b.r])}else if(b.id==='double')s.pact='double';else if(b.id==='loan'){s.coins+=Math.round(debtOf(s)/2);s.pact='loan'}else if(b.id==='bless'){s.bless++;s.blind=2}else{s.teeth*=2;s.coins=0}return b}
 function refuse(s){const b=s.bid;if(!b)return null;s.bid=null;s.refused++;s.dealt.push(b.id);return b}
 // say no to all four and he wants one last bet when you have paid everything: a spin each, no relics, no shards. The bigger one wins, and a draw goes again
 const defied=s=>!s.taken&&s.refused>3,plainly=(s,g)=>find(s,g,true).reduce((a,w)=>a+Math.round(PAY[w.icon]*shape(w)),0);
@@ -638,6 +652,6 @@ function learn(b,s,what,x){const was={r:lockedIn(b),g:[3,4,5,6,7].filter(g=>!god
 
 // the symbol that made you the most coins this run
 const star=s=>{let b=-1;(s.made||[]).forEach((v,i)=>{if(v>0&&(b<0||v>s.made[b]))b=i});return b};
-const api={HARD,lootOf,FUSE,FUSED,RIVERS,PACTS,BLESS,forgeable,canFuse,fuse,dealOn,fits,tempt,bidText,shake,refuse,defied,duel,daily,FOES,PATRON,BOUNTY,DOOM,SAFE,GOALS,EARN,NAPS,foe,foeName,foeText,foeOn,whenFoe,awayPrice,canAway,sendAway,rounds,muted,lull,dogAt,shutShop,canHold,hold,canFeed,newBook,openBook,path,isOpen,lockedIn,godOpen,godPath,learn,BASKET,REPEAT,GOLDEN,TITHE,GROW,SHARE,LASTS,HELPS,INSTANT,SPARES,CARVE,WHEEL,ENGINE,CRUMB,PUDDLE,BREW,VINTAGE,STARRY,OFTEN,GILD,PAID,newSeed,cleanSeed,odds,filler,common,richest,goesOff,lineBoost,teethUp,canStow,stow,bring,swap,holds,tossPrice,canToss,toss,starSymbol:star,WEIGHT,BOOST,R,MINO,CHARGE,SEEDS,LUCKY,CUFFS,BLOOM,cuffs,price,restock,canBet,bet,seeds,canEat,eat,canPush,pushOn,openChest,canPay,owns,most,SHARDS,shardText,shardName,shardGain,shardNews,mend,luckOf,payOf,shapeOf,deal,take,lines,shape,shapeBoost,iconBoost,SIGILS,EMBER,cursed,reflected,evil,evilText,barren,rockPay,canFreeze,freeze,canCut,cuttable,cut,PEARL,HEADS,drumBeat,canHunt,hunt,moonLit,canLook,secondLook,ICONS,PAY,DEBTS,GODS,RELICS,newState,stock,spin,buy,feed,refresh,buySlot,slotPrice,endRound,doubleOrNothing,donChance,teethFor,pay,miss,debtOf,perRound,find,has};
+const api={HARD,LURE,lured,lureText,lootOf,FUSE,FUSED,RIVERS,PACTS,BLESS,forgeable,canFuse,fuse,dealOn,fits,tempt,bidText,shake,refuse,defied,duel,daily,FOES,PATRON,BOUNTY,DOOM,SAFE,GOALS,EARN,NAPS,foe,foeName,foeText,foeOn,whenFoe,awayPrice,canAway,sendAway,rounds,muted,lull,dogAt,shutShop,canHold,hold,canFeed,newBook,openBook,path,isOpen,lockedIn,godOpen,godPath,learn,BASKET,REPEAT,GOLDEN,TITHE,GROW,SHARE,LASTS,HELPS,INSTANT,SPARES,CARVE,WHEEL,ENGINE,CRUMB,PUDDLE,BREW,VINTAGE,STARRY,OFTEN,GILD,PAID,newSeed,cleanSeed,odds,filler,common,richest,goesOff,lineBoost,teethUp,canStow,stow,bring,swap,holds,tossPrice,canToss,toss,starSymbol:star,WEIGHT,BOOST,R,MINO,CHARGE,SEEDS,LUCKY,CUFFS,BLOOM,cuffs,price,restock,canBet,bet,seeds,canEat,eat,canPush,pushOn,openChest,canPay,owns,most,SHARDS,shardText,shardName,shardGain,shardNews,mend,luckOf,payOf,shapeOf,deal,take,lines,shape,shapeBoost,iconBoost,SIGILS,EMBER,cursed,reflected,evil,evilText,barren,rockPay,canFreeze,freeze,canCut,cuttable,cut,PEARL,HEADS,drumBeat,canHunt,hunt,moonLit,canLook,secondLook,ICONS,PAY,DEBTS,GODS,RELICS,newState,stock,spin,buy,feed,refresh,buySlot,slotPrice,endRound,doubleOrNothing,donChance,teethFor,pay,miss,debtOf,perRound,find,has};
 if(typeof module!=='undefined')module.exports=api;else root.L=api;
 })(this);

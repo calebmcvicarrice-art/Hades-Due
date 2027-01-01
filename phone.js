@@ -14,8 +14,18 @@ const lay=shader({t:{value:room.texture},d:{value:room.depthTexture},h:{value:hi
   gl_FragColor=vec4(c,1.);gl_FragDepthEXT=z;}`);
 lay.depthTest=lay.depthWrite=true;lay.depthFunc=THREE.AlwaysDepth;
 const grow=shader({t:{value:fast.texture}},'uniform sampler2D t;void main(){gl_FragColor=vec4(texture2D(t,v).rgb,1.);}');
-// near things first, so what they hide never gets lit
-R.setOpaqueSort((a,b)=>a.renderOrder-b.renderOrder||a.z-b.z);
+// ---------- light shapes ----------
+// A turning camera needs the whole room again every frame, and then a phone drowns in triangles, not in pixels. So while the camera moves every shape is drawn with about a fifth of them.
+// tools/phone.py makes them (models/lite_*.js, boot.js hangs each one on its shape as lite). Shadows are always drawn with the light shapes
+// balls and rings that game.js made itself: the same with half the steps, if nobody bent them
+const half2=(n,least)=>Math.max(least,Math.round(n/2)),plain=g=>{const p=g.parameters;if(!p||!g.index||g.index.count<1500)return null;const q=g.type==='SphereGeometry'?new THREE.SphereGeometry(p.radius,half2(p.widthSegments,10),half2(p.heightSegments,7),p.phiStart,p.phiLength,p.thetaStart,p.thetaLength):g.type==='TorusGeometry'?new THREE.TorusGeometry(p.radius,p.tube,half2(p.radialSegments,5),half2(p.tubularSegments,16),p.arc):null;if(!q)return null;
+ g.computeBoundingBox();q.computeBoundingBox();const e=g.boundingBox.max.distanceTo(q.boundingBox.max)+g.boundingBox.min.distanceTo(q.boundingBox.min);if(e>.08*p.radius||Object.keys(g.attributes).some(k=>!q.attributes[k]&&k!=='uv2'))return null;if(g.attributes.uv2)q.setAttribute('uv2',q.attributes.uv);return q};
+function light(g){if(g.lite!==undefined)return g.lite;const q=plain(g);if(q){if(!g.boundingSphere)g.computeBoundingSphere();q.boundingSphere=g.boundingSphere;q.full=g}return g.lite=q}
+const dress=(o,few)=>{const g=o.geometry,f=g.full||g,w=few&&light(f)||f;if(w!==g)o.geometry=w};
+{const old=R.shadowMap.render;R.shadowMap.render=function(l,s,c){if(!l.some(x=>x.shadow.needsUpdate))return old.call(this,l,s,c);const back=[];s.traverseVisible(o=>{if(o.isMesh&&o.castShadow&&!o.geometry.full){back.push(o);dress(o,true)}});old.call(this,l,s,c);back.forEach(o=>dress(o,false))}}
+// the same kind of material in a row, and near things first within that: the processor has less to tell the graphics card
+const kinds=new WeakMap(),names=new Map(),kind=(m,o)=>{let k=kinds.get(m);if(k===undefined){const n=[m.type,!!m.skinning,!!m.emissiveMap,!!m.map,!!m.aoMap,!!m.normalMap,!!m.vertexColors,!!m.alphaTest,m.side,m.customProgramCacheKey(),o.receiveShadow].join();if(!names.has(n))names.set(n,names.size);kinds.set(m,k=names.get(n))}return k};
+R.setOpaqueSort((a,b)=>a.renderOrder-b.renderOrder||(swinging?kind(a.material,a.object)-kind(b.material,b.object):0)||a.z-b.z);let swinging=false;
 
 // ---------- flames and glows ----------
 // There are about sixty flames and fifty glows in the room. Drawn one by one they took a phone longer than everything else that moves together, so all flames go in one draw and all glows in another.
@@ -36,25 +46,25 @@ const gather=()=>[glows,flames].forEach(q=>{if(!q)return;q.g.instanceCount=q.n;q
 
 // ---------- who moves ----------
 const known=new WeakMap(),lamps=[];let sum=0,was=-1,dirty=true,noted=false,redo=false;
-const sign=o=>{const e=o.matrixWorld.elements,m=o.material,c=m.color;return e[0]*1.13+e[1]*2.31+e[2]*3.77+e[4]*5.39+e[5]*7.93+e[6]*11.3+e[8]*13.7+e[9]*17.1+e[10]*19.9+e[12]*23.3+e[13]*29.1+e[14]*31.7+m.id*37+o.geometry.id*41+(m.emissiveIntensity||0)*43+(c?c.r*47+c.g*53+c.b*59:0)};
+const sign=o=>{const e=o.matrixWorld.elements,m=o.material,c=m.color;return e[0]*1.13+e[1]*2.31+e[2]*3.77+e[4]*5.39+e[5]*7.93+e[6]*11.3+e[8]*13.7+e[9]*17.1+e[10]*19.9+e[12]*23.3+e[13]*29.1+e[14]*31.7+m.id*37+(o.geometry.full||o.geometry).id*41+(m.emissiveIntensity||0)*43+(c?c.r*47+c.g*53+c.b*59:0)};
 const always=o=>!!(o.isSprite||o.material.transparent||o.material.isShaderMaterial||o.userData.live);
 const at=new THREE.Vector3(),lp=new THREE.Vector3();
 // a shadow is only drawn again when something near its lamp was added, taken away or put somewhere else
 const stale=o=>{at.setFromMatrixPosition(o.matrixWorld);lamps.forEach(l=>{if(lp.setFromMatrixPosition(l.matrixWorld).distanceTo(at)<l.distance*.7)l.userData.stale=true})};
 // his edges are kept as "how much shines through", whatever the hair does with its own alpha
 const cut=m=>{if(m.blending===THREE.CustomBlending)return;m.blending=THREE.CustomBlending;m.blendSrc=THREE.OneFactor;m.blendDst=THREE.ZeroFactor;m.blendSrcAlpha=m.blendDstAlpha=THREE.ZeroFactor;m.needsUpdate=true};
-function walk(o,his,moving){if(!o.visible)return;his=his||!!o.userData.him;const many=o.userData.crowd;
- if(many&&join(o))o.layers.mask=0;else if(o.isMesh||o.isSprite){if(many)o.layers.mask=1;const s=sign(o);let r=known.get(o);
+function walk(o,his,moving,few){if(!o.visible)return;his=his||!!o.userData.him;const many=o.userData.crowd;
+ if(many&&join(o))o.layers.mask=0;else if(o.isMesh||o.isSprite){if(many)o.layers.mask=1;if(o.isMesh)dress(o,few);const s=sign(o);let r=known.get(o);
   if(!r){known.set(o,r={s,live:always(o),moved:false,o});if(his&&!o.isSprite&&!o.material.transparent)cut(o.material);if(!r.live){dirty=noted=true;if(o.castShadow)stale(o)}}
   else if(r.s!==s&&his&&RENDER.turning&&!r.live){r.s=s;redo=true}
   else if(r.s!==s){r.s=s;if(!r.live){r.live=true;dirty=noted=true}r.moved=true}
   else if(moving&&r.moved){r.moved=false;r.live=always(o);if(!r.live){noted=true;if(o.castShadow)stale(o)}}
   if(!r.live)sum+=o.id;o.layers.mask=o.layers.mask&7|1<<(r.live?MOVES:his?HIM:KEPT)|(his&&!r.live&&(!o.isSkinnedMesh||o.material===SKIN.hair)?1<<(o.layers.mask&4?HIS_HAIR:HIS_BODY):0)}
- const c=o.children;for(let i=0;i<c.length;i++)walk(c[i],his,moving)}
+ const c=o.children;for(let i=0;i<c.length;i++)walk(c[i],his,moving,few)}
 // game.js says when something that bends (his arm) starts and stops moving. At rest it lies in the kept picture, shadow and all
 RENDER.wake=(o,live)=>{o.userData.live=live;o.castShadow=!live;const r=known.get(o);if(r&&r.live!==live){r.live=live;dirty=noted=true;stale(o)}};
-// his head turns or he leans: only his own picture is drawn again. settle: done, now the shadows and the room catch up
-RENDER.turning=false;RENDER.settle=o=>{stale(o);dirty=true};
+// his head turns or he leans: only his own picture is drawn again. settle: done, now the room catches up, and his shadow as soon as you are near enough to see it
+RENDER.turning=false;let owed=null;RENDER.settle=o=>{owed=o;dirty=true};
 // lamps of the view you are in, always three with shadows and three without, or every material would be rebuilt
 let set=null;const shine=[];
 function use(list){if(set===list)return;(set||[]).forEach(l=>l.visible=false);set=list;set.forEach(l=>l.visible=true);dirty=true}
@@ -75,9 +85,13 @@ let mine=false;
 RENDER.draw=time=>{const now=performance.now(),life=RENDER.life;W.updateMatrixWorld();W.autoUpdate=false;
  const e=C.matrixWorld.elements;let moving=false;for(let i=0;i<16;i++){if(Math.abs(e[i]-last[i])>1e-5)moving=true;last[i]=e[i]}
  if(width!==main.width){width=main.width;dirty=true;lay.uniforms.px.value.set(1/main.width,1/main.height);fast.setSize(Math.ceil(main.width*rough),main.height)}
- quiet=moving?0:quiet+1;sum=0;noted=false;C.matrixWorldInverse.copy(C.matrixWorld).invert();walk(W,false,moving);gather();
+ swinging=moving;quiet=moving?0:quiet+1;sum=0;noted=false;C.matrixWorldInverse.copy(C.matrixWorld).invert();
+ if(owed&&life.near>.02&&!moving){stale(owed);owed=null}
+ // just after a turn the shadows that waited are drawn, still with the light shapes: the full ones only have to be drawn once, for the kept picture
+ walk(W,false,moving,moving||quiet<2||quiet<8&&set.some(l=>l.castShadow&&l.userData.stale));gather();
  if(sum!==was){was=sum;dirty=true;if(!noted)set.forEach(l=>{if(l.castShadow)l.userData.stale=true})} // something was hidden or taken away: its shadow goes too
- const next=set.find(l=>l.castShadow&&l.userData.stale);if(next){next.userData.stale=false;next.shadow.needsUpdate=true}
+ // a lamp's shadow is the whole room six times over, so it waits until the camera stands still
+ const next=set.find(l=>l.castShadow&&l.userData.stale&&(!moving||!l.userData.drawn));if(next){next.userData.stale=false;next.userData.drawn=true;next.shadow.needsUpdate=true}
  const whole=moving||next||quiet<2;
  if(!shapes){shapes=[[1,kit.solid],[2,kit.hairShape()]];his=[[HIS_BODY,kit.solid],[HIS_HAIR,kit.hairShape()]]}
  speed.whole=(speed.whole||0)+(whole?1:0);speed.all=(speed.all||0)+1;
@@ -92,10 +106,12 @@ RENDER.draw=time=>{const now=performance.now(),life=RENDER.life;W.updateMatrixWo
 
 // ---------- speed: 720 lines at least, the user asked for that, and up to 900 if the phone is bored ----------
 let seen=0,goodFor=0;const slow={ms:0,n:0},calm={ms:0,n:0},LEAST=720,MOST=900;
-function pace(whole){const n=performance.now(),d=n-seen;seen=n;if(d>400)return;const q=whole?slow:calm;q.ms+=d;q.n++;speed.sum=(speed.sum||0)+d;speed.n=(speed.n||0)+1;if(speed.sum>1000){speed.fps=Math.round(1000*speed.n/speed.sum);speed.sum=speed.n=0}
+function pace(whole){const n=performance.now(),d=n-seen;seen=n;if(d>400||speed.hold)return;const q=whole?slow:calm;q.ms+=d;q.n++;speed.sum=(speed.sum||0)+d;speed.n=(speed.n||0)+1;if(speed.sum>1000){speed.fps=Math.round(1000*speed.n/speed.sum);speed.sum=speed.n=0}
  if(slow.n>=24){const ms=slow.ms/slow.n;slow.ms=slow.n=0;speed.moving=Math.round(1000/ms);
   // while the camera swings the whole room is drawn again. A phone that cannot keep up gets fewer columns for that moment, never fewer lines
-  const to=ms>34?Math.max(.5,rough-.17):ms<20?Math.min(1,rough+.17):rough;if(Math.abs(to-rough)>.01){rough=to;width=0}}
- if(calm.n>=60){const ms=calm.ms/calm.n;calm.ms=calm.n=0;goodFor=ms<17.5?goodFor+1:0;if(ms>21&&speed.lines()>LEAST){MAY=false;speed.set(LEAST)}else if(goodFor>8&&MAY&&speed.lines()<MOST){goodFor=0;speed.set(speed.lines()+90)}}}let MAY=true;
+  // If that did not make it faster the pixels were not the trouble, and it gets its sharp picture back
+  if(tried&&ms>tried*.88){vain=true;rough=1;width=0}tried=0;if(vain)return;
+  const to=ms>34?Math.max(.5,rough-.17):ms<20?Math.min(1,rough+.17):rough;if(Math.abs(to-rough)>.01){if(to<rough)tried=ms;rough=to;width=0}}
+ if(calm.n>=60){const ms=calm.ms/calm.n;calm.ms=calm.n=0;goodFor=ms<17.5?goodFor+1:0;if(ms>21&&speed.lines()>LEAST){MAY=false;speed.set(LEAST)}else if(goodFor>8&&MAY&&speed.lines()<MOST){goodFor=0;speed.set(speed.lines()+90)}}}let MAY=true,tried=0,vain=false;
 speed.rough=()=>rough;RENDER.fit();
 })();

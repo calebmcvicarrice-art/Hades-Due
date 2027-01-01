@@ -94,7 +94,21 @@ const hairShade=m=>patch(m,'RE_Hair',`vec3 hairT;void RE_Hair(const in IncidentL
  vec3 h=normalize(l.direction+g.viewDir);float t=dot(hairT,h),t2=dot(normalize(hairT+g.normal*.16),h);float a=pow(max(0.,1.-t*t),46.),b=pow(max(0.,1.-t2*t2),11.);r.directSpecular+=n*l.color*(a*vec3(.10)+b*(m.diffuseColor*.9+.012));}`);
 
 // ---------- reflections: photograph the room once, blur it for rough metal ----------
-let env=null;function reflect(x,y,z,hide){const rt=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType,format:THREE.RGBAFormat}),cam=new THREE.CubeCamera(.1,30,rt);cam.position.set(x,y,z);W.add(cam);hide.forEach(o=>o.visible=false);cam.update(R,W);hide.forEach(o=>o.visible=true);W.remove(cam);
+// look: waits a moment between the six sides, so the loading screen keeps going
+let env=null;async function reflect(x,y,z,hide,look){const rt=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType,format:THREE.RGBAFormat}),cam=new THREE.CubeCamera(.1,30,rt);cam.position.set(x,y,z);W.add(cam);hide.forEach(o=>o.visible=false);if(look){cam.updateMatrixWorld();
+  // the shadows first, one lamp at a time, seen by a camera that sees nothing
+  const blind=new THREE.PerspectiveCamera(10,1,.01,.02),due=[];W.traverse(l=>{if(l.isLight&&l.castShadow&&l.visible&&l.shadow.needsUpdate){due.push(l);l.shadow.needsUpdate=false}});for(const l of due){l.shadow.needsUpdate=true;R.setRenderTarget(rt,0);R.render(W,blind);await look(0)}
+  for(let i=0;i<6;i++){R.setRenderTarget(rt,i);R.render(W,cam.children[i]);await look(i/6)}R.setRenderTarget(null)}else cam.update(R,W);hide.forEach(o=>o.visible=true);W.remove(cam);
  const p=new THREE.PMREMGenerator(R),e=p.fromCubemap(rt.texture);if(env)env.dispose();env=e;W.environment=e.texture;p.dispose();rt.dispose()}
+// The graphics card has to build a program for every kind of material, and it used to do all of them in one go, with the whole page waiting. So: ask for all of them first without waiting for an answer, let it work on the side, and only then look at the results.
+// It starts with an empty reflection, or every program would have to be built again as soon as the real one is there
+async function prepare(step,{rest,look}){const gl=R.getContext(),side=gl.getExtension('KHR_parallel_shader_compile'),list=[],seen=new Set(),add=(m,o)=>{const k=m&&m.uuid+!!o.isInstancedMesh+!!o.isSkinnedMesh;if(m&&!seen.has(k)){seen.add(k);list.push(o)}};
+ if(!env){const rt=new THREE.WebGLCubeRenderTarget(16,{type:THREE.HalfFloatType,format:THREE.RGBAFormat}),p=new THREE.PMREMGenerator(R);for(let i=0;i<6;i++){R.setRenderTarget(rt,i);R.clear()}R.setRenderTarget(null);env=p.fromCubemap(rt.texture);W.environment=env.texture;p.dispose();rt.dispose();await look()}
+ W.traverse(o=>{if(!o.isLight&&o.material&&!Array.isArray(o.material))add(o.material,o)});for(const n in SKIN)if(GEO[n])add(SKIN[n],{material:SKIN[n],geometry:GEO[n],isMesh:true});
+ const one=Object.create(W),errors=R.debug.checkShaderErrors,ask=gl.getProgramParameter,build=o=>{one.traverse=f=>f(o);R.setRenderTarget(main);R.compile(one,C);R.setRenderTarget(null)},had=new Set(R.info.programs);R.debug.checkShaderErrors=false;
+ try{if(side)gl.getProgramParameter=(p,k)=>k===gl.ACTIVE_UNIFORMS?0:ask.call(gl,p,k);let n=0,k=R.info.programs.length;for(const o of list){build(o);if(!side&&R.info.programs.length>k){k=R.info.programs.length;await look()}else await rest();step((side?.15:1)*++n/list.length)}}finally{delete gl.getProgramParameter}
+ if(side){const made=R.info.programs.filter(p=>!had.has(p)),t=performance.now();let left=made.length;while(left&&performance.now()-t<40000){await new Promise(r=>setTimeout(r,40));left=made.filter(p=>!gl.getProgramParameter(p.program,side.COMPLETION_STATUS_KHR)).length;step(.15+.75*(1-left/made.length))}
+  for(const p of made){const u=p.getUniforms(),q=new u.constructor(gl,p.program);u.seq=q.seq;u.map=q.map;await rest()}let n=0;for(const o of list){R.properties.get(o.material).currentProgram=undefined;build(o);await rest();step(.9+.1*++n/list.length)}}
+ R.debug.checkShaderErrors=errors}
 const shadows=()=>{R.shadowMap.needsUpdate=true};
-return{R,W,C,fit,at,size,draw,mat,basic,hex,skinShade,hairShade,reflect,shadows,grade,speed,kit:{main,pass,shader,post,half,sizes,nudge,solid,hairShape}}})();
+return{R,W,C,fit,at,size,draw,mat,basic,hex,skinShade,hairShade,reflect,prepare,shadows,grade,speed,kit:{main,pass,shader,post,half,sizes,nudge,solid,hairShape}}})();
