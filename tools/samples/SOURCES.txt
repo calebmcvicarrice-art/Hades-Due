@@ -1,0 +1,4 @@
+wolf_howls.ogg
+  Wolves howling, recorded for the U.S. Fish and Wildlife Service. Public domain (work of the U.S. federal government).
+  From https://commons.wikimedia.org/wiki/File:Wolf_howls.ogg (first published at http://www.fws.gov/video/sound.htm)
+  Used for: Cerberus howling when double or nothing starts and when Hades sends him ('howl' in tools/sounds.py)

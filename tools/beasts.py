@@ -66,3 +66,34 @@ def hide(P, N, base):
     def to(col, k): nonlocal C; k = (np.clip(k, 0, 1) * on)[:, None]; C = C * (1 - k) + np.array(col, np.float32) * k
     to((.66, .42, .26), b(0, 0, (2.0, 7)) * .5 + b(6.4, 5.4, (2.4, 1.2)) * .5); to((.95, .82, .66), b(0, -10.6, (7.4, 2.3)) * 1.05 + b(0, -20.2, (5, 2.0)) * .9)       # a mealy ring round the muzzle
     to((.055, .035, .035), b(0, -15.2, (6.4, 2.5)) * 1.5); to((.05, .02, .015), b(7.4, 1.8, (3.0, 1.9)) * 1.3); to((.16, .08, .05), np.clip((-z - 1) / 6, 0, 1) * .8); return C
+
+# ---------- double or nothing: the skull that lands three times in a row. s9 in sprites.js, the game sets it on fire ----------
+def doom():
+    from skull import skull_parts, socket
+    e = skull_parts(.12)
+    for d in (-1, 1): e.append((ball(socket(d), .0120, (1.1, 1, .8), 4), K('glow', 0xff8a2c)))       # a coal deep in each eye, sprites.py puts its light round it
+    return turned(e, .03, 0, 0)
+def doom_bone(P, N, base):
+    """old bone: darker where it folds, paler where it stands out, stained at the roots of the teeth"""
+    C = base['rgb'].copy(); q = np.array([.6 * noise.noise(Vector(p) * 5.5) + .4 * noise.noise(Vector(p) * 15) for p in P.tolist()], np.float32); k = np.clip(.5 + q, 0, 1)[:, None]; C = C * (.80 + .30 * k); k = np.clip(-N[:, 1] * .5 + .1, 0, 1)[:, None] * .35; C = C * (1 - k) + np.array([[.40, .27, .15]], np.float32) * k; return np.clip(C, 0, 1)
+# ---------- Cerberus lying on a whole column of the reels: his three heads, one above the other ----------
+DOG = [(.16, .34, .05, (-.03, 1.17, -.10), 1.0), (.02, -.30, -.04, (.05, .05, .10), 1.02), (-.06, .22, .03, (-.03, -1.09, .30), 1.06)]      # tilt, turn, lean, where, how big
+DOG_N = []                                                                                                               # which vertices belong to which head, for the paint
+def _dog_m(k):
+    a, b, c, at, s = DOG[k]; return Matrix.Translation(Vector(at)) @ (Matrix.Rotation(c, 4, 'Z') @ Matrix.Rotation(b, 4, 'Y') @ Matrix.Rotation(a, 4, 'X')) @ Matrix.Scale(s, 4)
+def dog():
+    import cerberus as cb
+    me = lump(cb.head(.0062), 70000); rest = cb.gear(); out = []; DOG_N.clear(); n = 0
+    for k in range(3):
+        M_ = _dog_m(k); mv = lambda vs: [V(*(M_ @ T(v))) for v in vs]; eyes = [(ball((d * cb.EYE[0] * cb.K_, cb.EYE[1] * cb.K_, cb.EYE[2] * cb.K_), cb.EYE_R * cb.K_, sub=4), K('glow', 0x7dffa0)) for d in (-1, 1)] + [(ball((d * (cb.EYE[0] + .15) * cb.K_, cb.EYE[1] * cb.K_, (cb.EYE[2] + 1.02) * cb.K_), .42 * cb.K_, (.5, 1.5, .5), 3), K('glow', 0x04180c)) for d in (-1, 1)]
+        for (vs, fs), c in [(me, K('pelt', 0x26242a))] + rest + eyes:
+            if kind_of(c) != 'glow': DOG_N.append((n, n + len(vs), k, c == K('pelt', 0x26242a))); n += len(vs)
+            out.append(((mv(vs), fs), c))
+    return out
+def dog_fur(P, N, base):
+    import cerberus as cb
+    C = base['rgb'].copy()
+    for a, b, k, skin in DOG_N:
+        if not skin: continue
+        inv = np.array(_dog_m(k).inverted()); q = P[a:b] @ inv[:3, :3].T + inv[:3, 3]; C[a:b] = np.clip(cb.fur(q.astype(np.float32), N[a:b], None) * 1.55 + .018, 0, 1)
+    return C

@@ -1,4 +1,4 @@
-# Makes every sound and all the music from maths. Nothing is sampled or downloaded.
+# Makes the sounds and all the music from maths. The one recording is the wolf for Cerberus, see samples/SOURCES.txt.
 # blender --background --factory-startup --python tools/sounds.py -- fx        writes sounds/fx.js
 # blender --background --factory-startup --python tools/sounds.py -- music     writes sounds/music.js
 # blender --background --factory-startup --python tools/sounds.py -- add a b c  makes only those and puts them in sounds/fx.js, the others stay exactly as they are
@@ -297,6 +297,27 @@ def _(i):
     d = 9.0; e = curve(d, [(0, 0), (1.2, 1), (6.5, .8), (9, 0)]); y = add(voices([hz(s) for s in (0, 7, 12, 16, 19)], d, e, 3) * .55, voices([hz(s) for s in (24, 28)], d, curve(d, [(0, 0), (3, 0), (4.4, .7), (9, 0)]), 3) * .3)
     for r, (st, ch) in enumerate(((.2, (0, 7, 12, 16, 19, 24, 28, 31)), (2.0, (5, 9, 12, 17, 21, 24, 29, 33)), (3.8, (0, 7, 12, 16, 19, 24, 28, 36)))): y = add(y, *[at(st + k * .13, string(hz(s), 2.6, 1.1) * .34) for k, s in enumerate(ch)])
     return add(y, at(0, brass([(12, .2, .4, .7), (16, .62, .4, .8), (19, 1.04, 1.6, .9), (24, 3.8, 2.6, .9)], 7) * .16))
+# --- double or nothing, the ones he sends, and things you unlock
+def recording(name, a, b, speed=1.0):
+    """seconds a to b of a recording in tools/samples, in mono, with its steady hiss taken out. A lower speed is deeper and longer, like a bigger animal"""
+    s = aud.Sound(os.path.join(HERE, 'samples', name)); r = int(s.specs[0]); x = s.data().astype(float).mean(1); n, h = 2048, 512; w = np.hanning(n + 1)[:n]; x = np.concatenate([np.zeros(n), x, np.zeros(n)])
+    F = np.array([np.fft.rfft(x[i:i + n] * w) for i in range(0, len(x) - n, h)]); m = np.abs(F); floor = np.percentile(m[6:-6], 20, axis=0); floor = np.convolve(np.pad(floor, 8, 'edge'), np.ones(17) / 17, 'valid'); g = np.clip((m - 2.2 * floor) / np.maximum(m, 1e-9), .05, 1)
+    g = (np.roll(g, 1, 0) + 2 * g + np.roll(g, -1, 0)) / 4; y = np.zeros(len(x)); u = np.zeros(len(x))
+    for k, i in enumerate(range(0, len(x) - n, h)): y[i:i + n] += np.fft.irfft(F[k] * g[k]) * w; u[i:i + n] += w * w
+    y = (y / np.maximum(u, .1))[n:-n][int(a * r):int(b * r)]; k = int(round(len(y) * SR / r / speed)); return np.fft.irfft(np.fft.rfft(y, len(y) // 2 * 2)[:k // 2 + 1], k // 2 * 2) * SR / r
+def pixel(x, rate, bits):
+    """sound with big pixels: fewer samples a second and fewer steps of loudness, like an old console"""
+    x = norm(eq(x, [(20, 0), (rate * .42, 0), (rate * .55, -40)])); q = 2 ** (bits - 1); return np.round(x[(np.floor(np.arange(len(x)) * rate / SR) * SR / rate).astype(int)] * q) / q
+HEADS = [(20.3, 24.2, .88, 2.6), (8.05, 11.6, .78, 2.5), (3.35, 6.4, .97, 1.7)]                # one wolf for each of Cerberus's heads: from, to, speed, when it starts to fade
+@fx('howl', .46, .7, 3)
+def _(i):                                                                                    # a real wolf, a little pixelated. The crunch comes before the fade, so the end dies away smoothly
+    a, b, speed, out = HEADS[i]; x = recording('wolf_howls.ogg', a, b, speed); d = len(x) / SR; x = eq(x, [(150, -40), (330 * min(1, speed), 0), (3200, 0), (7000, -14)]); e = np.sqrt(np.convolve(x ** 2, np.ones(8820) / 8820, 'same')) + 1e-4; x = x / (e / e.max()) ** .5; x = pixel(x, 11025, 6)
+    return fade(x * np.interp(T(d)[:len(x)], [0, .10, out, d], [0, 1, .9, 0]), .02, .05)
+fx('skull', .74, .55)(lambda i: add(rock(.72, 1.1), modes([73.4 * r for r in (1, 2, 2.4, 3, 4, 5.33)], [1.5, 1.2, 1.0, .7, .5, .3], [.5, .5, .5, .35, .25, .15], 2.0) * .55, at(.02, modes([690, 1240, 2180], [.03, .02, .012], [.6, .5, .3], .12) * .8), whoosh(.9, [(0, 400), (.12, 1900), (.9, 300)], curve(.9, [(0, 0), (.05, 1), (.9, 0)])) * .45))
+fx('gulp', .60, .3)(lambda i: add(heap(1.5, lambda t: 46 * min(1, .3 + t)).mean(1)[:int(1.9 * SR)] * curve(1.9, [(0, .5), (1.3, 1), (1.55, .8), (1.9, 0)])[:int(1.9 * SR)] * .9, whoosh(1.9, [(0, 260), (1.3, 1500), (1.9, 200)], curve(1.9, [(0, 0), (1.35, 1), (1.9, 0)])) * .5, throat(1.9, 52, 74, curve(1.9, [(0, 0), (1.2, .7), (1.9, 0)]), 30, .25) * .6, at(1.62, rock(.7, 1.2))))
+fx('furies', .34, .6)(lambda i: add(*[at(q, norm(sum(np.sin(m * TAU * np.cumsum(f * curve(.75, [(0, 1.25), (.1, 1.4), (.75, .8)]) * (1 + .03 * np.sin(TAU * 27 * T(.75)))) / SR) / m for m in (1, 2, 3, 4))) * curve(.75, [(0, 0), (.06, 1), (.35, .5), (.75, 0)]) * .4) for q, f in ((0, 740), (.07, 880), (.13, 1046))], whoosh(.8, [(0, 2600), (.8, 500)], curve(.8, [(0, 0), (.06, 1), (.8, 0)])) * .5, skin(.9, .8) * .8))
+fx('trouble', .66, .7)(lambda i: add(skin(1.3, .72), at(.22, skin(1.3, .72)), at(.50, add(iron(98, 3.0, 1.0, .5), skin(1.4, .66))), at(.50, voices([hz(-12), hz(-11), hz(-5)], 2.6, curve(2.6, [(0, 0), (.3, 1), (2.6, 0)]), 3, ((450, 0, 1), (820, -4, 1), (2400, -16, 1))) * .55)))
+fx('unlock', .36, .5)(lambda i: add(iron(880, .5, .10, .25) * .4, at(.07, tick(1.3)), *[at(.12 + k * .065, string(hz(s), 1.5, 1.2) * .5) for k, s in enumerate((12, 16, 19, 24, 28))], at(.44, clink(3100, .5, .3) * .35)))
 # --- the room
 @fx('fire', .11, 0)
 def _(i):                                                                                    # six seconds, made to loop
@@ -307,6 +328,12 @@ fx('pop', .12, .2, 6)(lambda i: add(burst(.03, rng.uniform(.001, .005), rng.unif
 fx('drip', .09, 1.0, 3)(lambda i: fade(np.sin(TAU * np.cumsum((760 + 130 * i) + 900 * T(.09) / .09) / SR) * np.exp(-T(.09) / .022)))
 fx('chain', .07, .7, 3)(lambda i: add(*[at(q, modes([f, f * 1.51, f * 2.63, f * 4.1], [.09, .07, .04, .02], [.5, .4, .3, .2], .35) * a) for q, f, a in zip(np.cumsum(rng.uniform(.03, .16, 6)), rng.uniform(900, 1900, 6), rng.uniform(.3, 1, 6))]))
 # the Oracle: fired clay on marble, bones in a hand, and a voice that is mostly breath
+@fx('anvil', .74, .5, 2)
+def _(i):                                                                                    # a big hammer on a big anvil: a thump you feel, a hard crack, a ring with some body to it, then the hammer hopping on the steel
+    p = 1 - .035 * i; hit = lambda v, r: add(modes([212 * p, 418 * p, 655 * p, 1012 * p, 1530 * p, 2290 * p, 2304 * p, 3390 * p, 4710 * p, 6240 * p], [.16 * r, .30 * r, .46 * r, .72 * r, .80 * r, .62 * r, .60 * r, .38 * r, .22 * r, .12 * r], [.55, .50, .52, .60, .46, .30, .28, .17, .10, .06], 2.4), burst(.05, .006, 900, 9000) * .9) * v
+    return add(drop(150, 46, .16, .7) * 1.3, drop(74, 38, .24, .8) * .8, hit(1, 1), burst(.10, .022, 200, 2600) * .9, at(.27, hit(.17, .5)), at(.43, hit(.085, .4)), at(.53, hit(.04, .35)))
+@fx('whoosh', .46, .55)
+def _(i): d = 1.25; return add(whoosh(d, [(0, 140), (.35, 900), (.52, 2100), (.75, 700), (d, 200)], curve(d, [(0, 0), (.30, .45), (.50, 1), (.66, .5), (d, 0)])), whoosh(d, [(0, 60), (.5, 210), (d, 70)], curve(d, [(0, 0), (.45, .9), (d, 0)])) * .8, at(.46, norm(voices([hz(-12), hz(-5), hz(0)], 1.1, curve(1.1, [(0, 0), (.15, 1), (1.1, 0)]))) * .30))
 def clay(p=1.0, ring=1.0): return add(modes([1180 * p, 1960 * p, 3150 * p, 4420 * p, 6300 * p, 8100 * p], [.050 * ring, .042 * ring, .032 * ring, .022 * ring, .014, .010], [.5, .55, .42, .32, .2, .12], .32), drop(260 * p, 150 * p, .018, .08) * .5, burst(.02, .004, 1800, 10000) * .3)
 def knuck(p=1.0): return add(modes([690 * p, 1240 * p, 2180 * p, 3560 * p, 5200 * p], [.016, .013, .010, .007, .004], [.6, .55, .4, .28, .16], .10), burst(.012, .0025, 1200, 7000) * .22)
 def whisper(d, env): return norm(eq(hiss(d, 500, 7000), [(300, -20), (900, 0), (1500, -7), (2700, 1), (4200, -6), (9000, -20)]) * wobble(d, 13, .05, 1) ** 1.6) * env
@@ -407,6 +434,7 @@ def do_fx(only, keep=False):
     if keep:
         import re
         old = open(os.path.join(OUT, 'fx.js')).read(); m = re.search(r'SOUND\.pack\((\{.*?\}),\{\n', old); was = json.loads(m.group(1)); data = dict(re.findall(r'"(\w+)":"([^"]+)"', old[m.end():])); assert set(was) == set(data), 'fx.js is not as expected'
+        for k in [k for k in was if k not in pack and k not in FX.keys() - only and any(re.fullmatch(re.escape(n) + r'\d?', k) for n in only)]: del was[k], data[k]     # a sound that now has more or fewer takes
         was.update(meta); data.update({k: base64.b64encode(b).decode() for k, b in pack.items()}); write('fx', '// written by tools/sounds.py: [loudness, room, loop length]\nSOUND.pack(%s,{\n%s});\n' % (json.dumps(was, separators=(',', ':')), ',\n'.join('"%s":"%s"' % q for q in data.items())))
     elif not only: write('fx', '// written by tools/sounds.py: [loudness, room, loop length]\nSOUND.pack(%s,{\n%s});\n' % (json.dumps(meta, separators=(',', ':')), ',\n'.join('"%s":"%s"' % (k, base64.b64encode(b).decode()) for k, b in pack.items())))
 def do_music():

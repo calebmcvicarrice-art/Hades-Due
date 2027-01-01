@@ -2,7 +2,7 @@
 // Everything is lit in linear light, so colours written as hex must go through hex() / mat() / basic().
 window.RENDER=(function(){
 // window.PHONE is set by the light copy that tools/phone.py makes
-let LINES=window.PHONE?540:720;
+let LINES=720;
 const R=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
 R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.shadowMap.autoUpdate=false;document.body.prepend(R.domElement);
 const W=new THREE.Scene(),C=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.05,60);C.rotation.order='YXZ';
@@ -28,8 +28,13 @@ const turned=()=>!!window.PHONE&&innerHeight>innerWidth,size=()=>turned()?[inner
 
 // ---------- the picture ----------
 const G2=R.capabilities.isWebGL2,half={type:THREE.HalfFloatType,format:THREE.RGBAFormat,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter};
-const main=G2&&!window.PHONE?new THREE.WebGLMultisampleRenderTarget(16,16,half):new THREE.WebGLRenderTarget(16,16,half);
-const target=o=>new THREE.WebGLRenderTarget(16,16,Object.assign({},half,{depthBuffer:false},o)),near=target(),near2=target(),far=target(),far2=target(),flat=target({type:THREE.UnsignedByteType});
+// phones that can draw into it get a format with half the bytes a pixel: same range, no see-through part, and nobody reads that from this picture
+const slim=(()=>{if(!window.PHONE||!G2)return false;const g=R.getContext();if(!g.getExtension('EXT_color_buffer_float'))return false;const t=g.createTexture(),f=g.createFramebuffer();g.bindTexture(g.TEXTURE_2D,t);g.texImage2D(g.TEXTURE_2D,0,g.R11F_G11F_B10F,4,4,0,g.RGB,g.HALF_FLOAT,null);g.bindFramebuffer(g.FRAMEBUFFER,f);g.framebufferTexture2D(g.FRAMEBUFFER,g.COLOR_ATTACHMENT0,g.TEXTURE_2D,t,0);
+ const ok=g.checkFramebufferStatus(g.FRAMEBUFFER)===g.FRAMEBUFFER_COMPLETE;g.bindFramebuffer(g.FRAMEBUFFER,null);g.bindTexture(g.TEXTURE_2D,null);g.deleteFramebuffer(f);g.deleteTexture(t);R.resetState();
+ // three.js asks for this format with four channels, which no phone accepts
+ if(ok){const make=g.texImage2D.bind(g);g.texImage2D=(...q)=>{if(q[2]===g.R11F_G11F_B10F)q[6]=g.RGB;return make(...q)}}return ok})(),small=t=>{if(slim)t.texture.internalFormat='R11F_G11F_B10F';return t};
+const main=G2&&!window.PHONE?new THREE.WebGLMultisampleRenderTarget(16,16,half):small(new THREE.WebGLRenderTarget(16,16,half));
+const target=o=>new THREE.WebGLRenderTarget(16,16,Object.assign({},half,{depthBuffer:false},o)),near=small(target()),near2=small(target()),far=small(target()),far2=small(target()),flat=target({type:THREE.UnsignedByteType});
 if(window.PHONE)main.depthTexture=new THREE.DepthTexture(16,16,THREE.UnsignedIntType);
 const quad=new THREE.Mesh(new THREE.PlaneGeometry(2,2)),stage=new THREE.Scene(),flatCam=new THREE.OrthographicCamera(-1,1,1,-1,0,1);stage.add(quad);quad.frustumCulled=false;
 const shader=(uniforms,body)=>new THREE.ShaderMaterial({uniforms,depthTest:false,depthWrite:false,vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',fragmentShader:'varying vec2 v;'+body});
@@ -57,9 +62,11 @@ if(window.PHONE)grade.defines={SMOOTH:''};
 // stretch the 720 lines to the real screen: sharp, but every line keeps the same width
 const nudge=new THREE.Vector2(),show=shader({nudge:{value:nudge},t:{value:flat.texture},res:{value:new THREE.Vector2()},k:{value:1}},`uniform sampler2D t;uniform vec2 res,nudge;uniform float k;
  void main(){vec2 p=(v+nudge)*res;if(k>1.){vec2 c=fract(p)-.5;float r=.5-.5/k;vec2 f=(c-clamp(c,-r,r))*k+.5;p=floor(p)+f;}gl_FragColor=vec4(texture2D(t,p/res).rgb,1.);}`);
-const sizes=[[main,1],[flat,1],[near,4],[near2,4],[far,12],[far2,12]];
-function fit(){const [vw,vh]=size(),a=vw/vh,b=document.body;b.classList.toggle('turned',turned());b.style.cssText=turned()?`position:absolute;left:0;top:0;width:${vw}px;height:${vh}px;transform-origin:0 0;transform:translateX(${vh}px) rotate(90deg)`:'';C.aspect=a;C.fov=a<1?82:58;C.updateProjectionMatrix();R.setPixelRatio(window.PHONE?Math.min(devicePixelRatio||1,1080/vh):Math.min(devicePixelRatio||1,3));R.setSize(vw,vh);
- const h=a<1?Math.round(LINES/a):LINES,w=Math.round(h*a),s=(r,k)=>r.setSize(Math.ceil(w/k),Math.ceil(h/k));sizes.forEach(q=>s(...q));
+// a phone skips that: its page is exactly as big as the picture, and the browser does the stretching
+if(window.PHONE){grade.uniforms.nudge={value:nudge};grade.vertexShader='uniform vec2 nudge;varying vec2 v;void main(){v=uv+nudge;gl_Position=vec4(position.xy,0.,1.);}'}
+const sizes=[[main,1],...(window.PHONE?[]:[[flat,1]]),[near,4],[near2,4],[far,12],[far2,12]];
+function fit(){const [vw,vh]=size(),a=vw/vh,b=document.body;b.classList.toggle('turned',turned());b.style.cssText=turned()?`position:absolute;left:0;top:0;width:${vw}px;height:${vh}px;transform-origin:0 0;transform:translateX(${vh}px) rotate(90deg)`:'';C.aspect=a;C.fov=a<1?82:58;C.updateProjectionMatrix();const h=a<1?Math.round(LINES/a):LINES,w=Math.round(h*a),s=(r,k)=>r.setSize(Math.ceil(w/k),Math.ceil(h/k));sizes.forEach(q=>s(...q));
+ if(window.PHONE){R.setPixelRatio(1);R.setSize(w,h,false);const c=R.domElement.style;c.width=vw+'px';c.height=vh+'px'}else{R.setPixelRatio(Math.min(devicePixelRatio||1,3));R.setSize(vw,vh)}
  grade.uniforms.res.value.set(w,h);show.uniforms.res.value.set(w,h);show.uniforms.k.value=vh*R.getPixelRatio()/h;bright.uniforms.px.value.set(1/w,1/h)}
 addEventListener('resize',fit);fit();
 const pass=(m,to)=>{quad.material=m;R.setRenderTarget(to);R.render(stage,flatCam)},soften=(a,b)=>{[[a,b,1,0],[b,a,0,1]].forEach(([s,d,x,y])=>{blur.uniforms.t.value=s.texture;blur.uniforms.d.value.set(x/s.width,y/s.height);pass(blur,d)})};
@@ -72,8 +79,9 @@ function shapes(){const bg=W.background,sm=R.shadowMap,go=(layer,m)=>{C.layers.s
 const speed={fps:0,lines:()=>LINES,set(n){if(n!==LINES){LINES=n;fit()}}};let seen=0,sum=0,count=0;
 function pace(){const n=performance.now(),d=n-seen;seen=n;if(d>400){sum=count=0;return}sum+=d;if(++count<50)return;const ms=sum/count;sum=count=0;speed.fps=Math.round(1000/ms)}
 function draw(time){pace();R.setRenderTarget(main);const done=shapes();R.render(W,C);done();post(time)}
-function post(time){bright.uniforms.t.value=main.texture;pass(bright,near);soften(near,near2);blur.uniforms.t.value=near.texture;blur.uniforms.d.value.set(1/near.width,0);pass(blur,far);soften(far,far2);soften(far,far2);
- const u=grade.uniforms;u.t.value=main.texture;u.a.value=near.texture;u.b.value=far.texture;u.time.value=time;pass(grade,flat);pass(show,null)}
+// phones make the small glow and the wide glow in turn: both are soft, so nobody sees that one of them is a frame old
+let beat=0;function post(time,moving){beat^=1;if(!window.PHONE||beat||moving){bright.uniforms.t.value=main.texture;pass(bright,near);soften(near,near2)}if(!window.PHONE||!beat){blur.uniforms.t.value=near.texture;blur.uniforms.d.value.set(1/near.width,0);pass(blur,far);soften(far,far2);soften(far,far2)}
+ const u=grade.uniforms;u.t.value=main.texture;u.a.value=near.texture;u.b.value=far.texture;u.time.value=time;if(window.PHONE)return pass(grade,null);pass(grade,flat);pass(show,null)}
 
 // ---------- materials ----------
 const flatHex=o=>{const p=Object.assign({},o);['color','emissive'].forEach(k=>{if(typeof p[k]==='number')p[k]=hex(new THREE.Color(),p[k])});return p};

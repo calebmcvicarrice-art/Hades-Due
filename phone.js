@@ -17,6 +17,23 @@ const grow=shader({t:{value:fast.texture}},'uniform sampler2D t;void main(){gl_F
 // near things first, so what they hide never gets lit
 R.setOpaqueSort((a,b)=>a.renderOrder-b.renderOrder||a.z-b.z);
 
+// ---------- flames and glows ----------
+// There are about sixty flames and fifty glows in the room. Drawn one by one they took a phone longer than everything else that moves together, so all flames go in one draw and all glows in another.
+// game.js marks them with userData.crowd. They stay where they are in the scene, only their numbers are collected every frame
+const plate=new THREE.PlaneGeometry(1,1),crowd=(n,wide,parts,m)=>{const g=new THREE.InstancedBufferGeometry(),data=new THREE.InstancedInterleavedBuffer(new Float32Array(n*wide),wide,1).setUsage(THREE.DynamicDrawUsage);g.index=plate.index;g.setAttribute('position',plate.attributes.position);g.setAttribute('uv',plate.attributes.uv);
+ parts.forEach(([name,size,from])=>g.setAttribute(name,new THREE.InterleavedBufferAttribute(data,size,from)));g.instanceCount=0;Object.assign(m,{transparent:true,depthTest:true,depthWrite:false,blending:THREE.AdditiveBlending});const o=new THREE.Mesh(g,m);o.frustumCulled=false;o.renderOrder=-1;W.add(o);return{o,g,data,a:data.array,n:0,max:n,wide}};
+const glows=crowd(200,9,[['at',4,0],['tint',4,4],['tall',1,8]],new THREE.ShaderMaterial({uniforms:{t:{value:null}},vertexShader:'attribute vec4 at,tint;attribute float tall;varying vec2 v;varying vec4 k;void main(){v=uv;k=tint;vec4 p=viewMatrix*vec4(at.xyz,1.);p.xy+=position.xy*vec2(at.w,tall);gl_Position=projectionMatrix*p;}',fragmentShader:'uniform sampler2D t;varying vec2 v;varying vec4 k;void main(){vec4 c=texture2D(t,v);gl_FragColor=vec4(k.rgb*c.rgb,k.a*c.a);}'}));
+let flames=null;const fireplace=m=>{const q=m.fragmentShader,own='uniform float time,seed,wide,gain,speed,soft;uniform vec3 a,b,c;';if(!q.includes(own))console.warn('the fire in game.js changed');
+ return crowd(120,24,[['f0',4,0],['f1',4,4],['f2',4,8],['f3',4,12],['f4',4,16],['f5',4,20]],new THREE.ShaderMaterial({uniforms:{time:{value:0}},vertexShader:'attribute vec4 f0,f1,f2,f3,f4,f5;varying vec2 v;varying vec4 ga,gb,gc;varying vec2 gd;void main(){v=uv;ga=f3;gb=f4;gc=f5;gd=vec2(f0.w,f1.w);gl_Position=projectionMatrix*viewMatrix*vec4(f0.xyz*position.x+f1.xyz*position.y+f2.xyz,1.);}',
+  fragmentShader:q.replace(own,'uniform float time;varying vec4 ga,gb,gc;varying vec2 gd;\n#define seed gd.y\n#define soft gd.x\n#define wide gc.w\n#define gain ga.w\n#define speed gb.w\n#define a ga.xyz\n#define b gb.xyz\n#define c gc.xyz\n')}))};
+const long=(e,i)=>Math.sqrt(e[i]*e[i]+e[i+1]*e[i+1]+e[i+2]*e[i+2]);
+// false: draw this one the ordinary way. Whatever is nearer than the dark veil behind a relic you hold up has to come after it
+function join(o){const e=o.matrixWorld.elements,m=o.material,q=C.matrixWorldInverse.elements;if(RENDER.life.veil&&-(q[2]*e[12]+q[6]*e[13]+q[10]*e[14]+q[14])<1.5)return false;
+ if(o.userData.crowd==='glow'){if(m.blending!==THREE.AdditiveBlending||glows.n>=glows.max)return false;if(m.opacity<.003)return true;if(!glows.o.material.uniforms.t.value)glows.o.material.uniforms.t.value=m.map;const c=m.color;glows.a.set([e[12],e[13],e[14],long(e,0),c.r,c.g,c.b,m.opacity,long(e,4)],glows.n++*9);return true}
+ if(!flames)flames=fireplace(m);if(flames.n>=flames.max)return false;const u=m.uniforms,a=u.a.value,b=u.b.value,c=u.c.value,s=o.geometry.parameters,w=s.width,h=s.height;flames.o.material.uniforms.time.value=u.time.value;
+ flames.a.set([e[0]*w,e[1]*w,e[2]*w,u.soft.value,e[4]*h,e[5]*h,e[6]*h,u.seed.value,e[12],e[13],e[14],0,a.r,a.g,a.b,u.gain.value,b.r,b.g,b.b,u.speed.value,c.r,c.g,c.b,u.wide.value],flames.n++*24);return true}
+const gather=()=>[glows,flames].forEach(q=>{if(!q)return;q.g.instanceCount=q.n;q.data.updateRange.offset=0;q.data.updateRange.count=Math.max(1,q.n)*q.wide;q.data.needsUpdate=true;q.o.visible=q.n>0;q.n=0});
+
 // ---------- who moves ----------
 const known=new WeakMap(),lamps=[];let sum=0,was=-1,dirty=true,noted=false,redo=false;
 const sign=o=>{const e=o.matrixWorld.elements,m=o.material,c=m.color;return e[0]*1.13+e[1]*2.31+e[2]*3.77+e[4]*5.39+e[5]*7.93+e[6]*11.3+e[8]*13.7+e[9]*17.1+e[10]*19.9+e[12]*23.3+e[13]*29.1+e[14]*31.7+m.id*37+o.geometry.id*41+(m.emissiveIntensity||0)*43+(c?c.r*47+c.g*53+c.b*59:0)};
@@ -26,8 +43,8 @@ const at=new THREE.Vector3(),lp=new THREE.Vector3();
 const stale=o=>{at.setFromMatrixPosition(o.matrixWorld);lamps.forEach(l=>{if(lp.setFromMatrixPosition(l.matrixWorld).distanceTo(at)<l.distance*.7)l.userData.stale=true})};
 // his edges are kept as "how much shines through", whatever the hair does with its own alpha
 const cut=m=>{if(m.blending===THREE.CustomBlending)return;m.blending=THREE.CustomBlending;m.blendSrc=THREE.OneFactor;m.blendDst=THREE.ZeroFactor;m.blendSrcAlpha=m.blendDstAlpha=THREE.ZeroFactor;m.needsUpdate=true};
-function walk(o,his,moving){if(!o.visible)return;his=his||!!o.userData.him;
- if(o.isMesh||o.isSprite){const s=sign(o);let r=known.get(o);
+function walk(o,his,moving){if(!o.visible)return;his=his||!!o.userData.him;const many=o.userData.crowd;
+ if(many&&join(o))o.layers.mask=0;else if(o.isMesh||o.isSprite){if(many)o.layers.mask=1;const s=sign(o);let r=known.get(o);
   if(!r){known.set(o,r={s,live:always(o),moved:false,o});if(his&&!o.isSprite&&!o.material.transparent)cut(o.material);if(!r.live){dirty=noted=true;if(o.castShadow)stale(o)}}
   else if(r.s!==s&&his&&RENDER.turning&&!r.live){r.s=s;redo=true}
   else if(r.s!==s){r.s=s;if(!r.live){r.live=true;dirty=noted=true}r.moved=true}
@@ -47,7 +64,7 @@ const relit=()=>{let far=false;set.forEach((l,i)=>{const a=shine[i];if(a===undef
 
 // ---------- a frame ----------
 // life is set by game.js: near his window, breath, eyes, how bright the lamp burns, and how far a hit shakes the picture
-RENDER.life={near:0,breath:0,eyes:0,lamp:null,x:0,y:0};
+RENDER.life={veil:false,near:0,breath:0,eyes:0,lamp:null,x:0,y:0};
 const last=new Float32Array(16);let quiet=0,woke=0,lamp0=1,width=0;
 // first: layers whose shapes are drawn before the light, so that hidden hair and stone never get lit
 function render(to,layers,bg,clear,first){const b=W.background,sm=R.shadowMap;R.setRenderTarget(to);
@@ -57,8 +74,8 @@ let shapes=null,his=null;
 let mine=false;
 RENDER.draw=time=>{const now=performance.now(),life=RENDER.life;W.updateMatrixWorld();W.autoUpdate=false;
  const e=C.matrixWorld.elements;let moving=false;for(let i=0;i<16;i++){if(Math.abs(e[i]-last[i])>1e-5)moving=true;last[i]=e[i]}
- if(width!==main.width){width=main.width;dirty=true;lay.uniforms.px.value.set(1/main.width,1/main.height);fast.setSize(Math.ceil(main.width*rough),Math.ceil(main.height*rough))}
- quiet=moving?0:quiet+1;sum=0;noted=false;walk(W,false,moving);
+ if(width!==main.width){width=main.width;dirty=true;lay.uniforms.px.value.set(1/main.width,1/main.height);fast.setSize(Math.ceil(main.width*rough),main.height)}
+ quiet=moving?0:quiet+1;sum=0;noted=false;C.matrixWorldInverse.copy(C.matrixWorld).invert();walk(W,false,moving);gather();
  if(sum!==was){was=sum;dirty=true;if(!noted)set.forEach(l=>{if(l.castShadow)l.userData.stale=true})} // something was hidden or taken away: its shadow goes too
  const next=set.find(l=>l.castShadow&&l.userData.stale);if(next){next.userData.stale=false;next.shadow.needsUpdate=true}
  const whole=moving||next||quiet<2;
@@ -69,12 +86,16 @@ RENDER.draw=time=>{const now=performance.now(),life=RENDER.life;W.updateMatrixWo
   else if(mine&&(redo||RENDER.turning))render(him,1<<HIM,false,true,his);redo=false;
   const u=lay.uniforms,k=Math.min(1,(now-woke)/1200);u.own.value=mine?1:0;life.rise=life.breath*k*.0085;u.lift.value=life.rise;u.glow.value=life.eyes*k;u.gain.value=life.lamp?1+.5*(life.lamp.intensity/lamp0-1):1;
   pass(lay,main);render(main,1<<MOVES,false,false)}
- W.autoUpdate=true;kit.nudge.set(life.x,life.y);post(time);pace(whole)};
+ // nobody reads how far away things are after this, so the phone need not write it down
+ R.getContext().invalidateFramebuffer&&R.getContext().invalidateFramebuffer(36160,[36096]);
+ W.autoUpdate=true;kit.nudge.set(life.x,life.y);post(time,whole);pace(whole)};
 
-// ---------- speed: a picture as sharp as the phone can keep up with ----------
-let seen=0,goodFor=0,fell=false;const slow={ms:0,n:0},calm={ms:0,n:0};
+// ---------- speed: 720 lines at least, the user asked for that, and up to 900 if the phone is bored ----------
+let seen=0,goodFor=0;const slow={ms:0,n:0},calm={ms:0,n:0},LEAST=720,MOST=900;
 function pace(whole){const n=performance.now(),d=n-seen;seen=n;if(d>400)return;const q=whole?slow:calm;q.ms+=d;q.n++;speed.sum=(speed.sum||0)+d;speed.n=(speed.n||0)+1;if(speed.sum>1000){speed.fps=Math.round(1000*speed.n/speed.sum);speed.sum=speed.n=0}
- if(slow.n>=24){const ms=slow.ms/slow.n;slow.ms=slow.n=0;speed.moving=Math.round(1000/ms);const to=ms>40?Math.max(.6,rough-.2):ms<19?Math.min(1,rough+.1):rough;if(Math.abs(to-rough)>.01){rough=to;width=0}}
- if(calm.n>=60){const ms=calm.ms/calm.n;calm.ms=calm.n=0;goodFor++;if(ms>30&&goodFor>1){fell=true;goodFor=0;speed.set(Math.max(360,speed.lines()-90))}else if(ms<18.5&&!fell&&rough===1&&goodFor>5){goodFor=0;speed.set(Math.min(720,speed.lines()+90))}}}
+ if(slow.n>=24){const ms=slow.ms/slow.n;slow.ms=slow.n=0;speed.moving=Math.round(1000/ms);
+  // while the camera swings the whole room is drawn again. A phone that cannot keep up gets fewer columns for that moment, never fewer lines
+  const to=ms>34?Math.max(.5,rough-.17):ms<20?Math.min(1,rough+.17):rough;if(Math.abs(to-rough)>.01){rough=to;width=0}}
+ if(calm.n>=60){const ms=calm.ms/calm.n;calm.ms=calm.n=0;goodFor=ms<17.5?goodFor+1:0;if(ms>21&&speed.lines()>LEAST){MAY=false;speed.set(LEAST)}else if(goodFor>8&&MAY&&speed.lines()<MOST){goodFor=0;speed.set(speed.lines()+90)}}}let MAY=true;
 speed.rough=()=>rough;RENDER.fit();
 })();
